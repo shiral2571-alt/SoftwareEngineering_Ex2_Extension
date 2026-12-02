@@ -2,6 +2,10 @@
 
 Ex2, Introduction to Software Engineering (OOP/OOD).
 
+> **This repository is the extension of Ex2.** It starts from the submitted version of
+> [SoftwareEngineering_Ex2](https://github.com/shiral2571-alt/SoftwareEngineering_Ex2) (commit `b7b8031`, with its full history),
+> and continues development from there. The original repository stays as it was submitted.
+
 ## Problem
 Taking attendance by hand wastes lecture time. The usual fix is a static QR code or a code on the board, and a photo of it gets sent on WhatsApp to a friend at home. Students' questions and quick checks of understanding are also scattered across different tools, and the lecturer gets little feedback on their own teaching.
 
