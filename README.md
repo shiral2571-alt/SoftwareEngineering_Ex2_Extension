@@ -56,6 +56,14 @@ cloudflared tunnel --url http://localhost:5000
 ```
 Then paste the `https://…trycloudflare.com` link in **⚙ Settings → Phone address**, or start the server with `PUBLIC_URL` set to it. Every QR code points there, so the laptop can stay on `localhost`.
 
+### One-command demo start (Windows)
+`start_demo.ps1` does all of the above: it opens the tunnel, waits for its address, starts the app with that address as the phone address, and opens the dashboard. Double-click `start_demo.cmd`, or run:
+```powershell
+.\start_demo.ps1            # normal start
+.\start_demo.ps1 -Fresh     # empty database; the old one is kept as teaching_tool.<date>.bak
+```
+The quick-tunnel address changes on every start, so the Join QR is always the way in, never a link written in advance. If phones can't open the address, connect the laptop to a phone hotspot and run the script again. Ctrl+C stops the app and the tunnel.
+
 ## Demo script (10 min)
 1. **Course list:** import the class list (CSV/xlsx with a `name` column), or keep the sample course.
 2. **Prepare:** create *Lecture 6* (it starts as **Draft**, so students can't see it). Add a poll, or import one from the template.
