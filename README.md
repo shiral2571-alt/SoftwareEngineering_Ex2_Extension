@@ -99,6 +99,7 @@ py -m pytest -q
 - `tests/test_routes.py` runs the phone and lecturer flows through the HTTP API.
 - `tests/test_product.py` covers the course project: many phones at once, database upgrades, login limits and recordings.
 - `py tools/load_test.py` simulates whole classes of phones ([results](docs/LOAD_TEST.md)).
+- `py tools/live_class.py` (or double-click `start_live_class.cmd`) shows the same class checking in to the Ex2 version and to this version, side by side. Both are real servers; the old one is taken from the git history.
 
 ## Project layout
 ```
@@ -123,6 +124,7 @@ app/
   static/sound.js    ggwave broadcast / listen
   templates/         student.html (phone) · lecturer.html (laptop / projector)
 tools/load_test.py   simulates a class of phones
+tools/live_class.py  live before-and-after screen for the presentation
 wsgi.py, Dockerfile  entry points for cloud hosts
 spike/sound-test/    the original proof-of-concept page used for the real-device tests
 docs/                SOW · SRS · USE_CASES · COMPONENTS · DIAGRAMS · TESTING_STRATEGY · TOOLS_REPORT · CONCLUSIONS

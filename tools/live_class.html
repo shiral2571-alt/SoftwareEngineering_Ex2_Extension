@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>כיתה שלמה נרשמת ברגע אחד</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Noto+Sans+Hebrew:wght@400;600;700&display=swap">
+<style>
+  :root { --sand:#D9CBC0; --pale:#E6D8CC; --empty:#C6B6AA; --ink:#23292F; --slate:#2F3B46; --rust:#8F4A33; --taupe:#A8968A; --glow:#F0B49A; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100vh; background:linear-gradient(135deg,#3A434B,#1B1E21); color:var(--pale); font-family:Montserrat,"Noto Sans Hebrew","Segoe UI",Arial,sans-serif;
+         display:grid; grid-template-rows:auto 1fr auto auto; gap:clamp(12px,2vh,28px); padding:clamp(16px,3vh,40px) clamp(20px,4vw,72px); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:24px; flex-wrap:wrap; }
+  h1 { margin:0; font-weight:600; font-size:clamp(26px,3.2vw,58px); line-height:1.15; }
+  .controls { display:flex; gap:12px; align-items:center; }
+  fieldset { border:0; margin:0; padding:0; display:flex; background:rgba(230,216,204,.14); border-radius:14px; }
+  fieldset label { cursor:pointer; }
+  fieldset input { position:absolute; opacity:0; }
+  fieldset span { display:block; padding:12px 20px; border-radius:14px; font-size:20px; font-weight:600; }
+  fieldset input:checked + span { background:var(--pale); color:var(--ink); }
+  :focus-visible, fieldset input:focus-visible + span { outline:3px solid var(--glow); outline-offset:3px; }
+  button { font:inherit; font-size:24px; font-weight:700; color:var(--ink); background:var(--pale); border:0; border-radius:14px; padding:12px 32px; cursor:pointer; }
+  button:disabled { background:var(--taupe); cursor:default; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:clamp(16px,2.5vw,44px); min-height:0; }
+  section { background:var(--sand); color:var(--ink); border-radius:28px; padding:clamp(14px,2vw,32px);
+            display:grid; grid-template-rows:auto 1fr; gap:14px; min-height:0; }
+  .top { display:flex; justify-content:space-between; align-items:end; gap:16px; }
+  h2 { margin:0; font-size:clamp(20px,2vw,34px); }
+  .count { font-size:clamp(44px,6vw,104px); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; direction:ltr; white-space:nowrap; }
+  .count small { font-size:.42em; font-weight:600; opacity:.75; }
+  .seats { display:grid; gap:clamp(4px,.6vw,10px); min-height:0; grid-template-columns:repeat(var(--cols),1fr); grid-template-rows:repeat(var(--rows),1fr); }
+  .seat { border-radius:clamp(5px,.9vw,16px); background:var(--empty); display:grid; place-items:center; color:transparent;
+          font-size:clamp(9px,1.3vw,24px); font-weight:800; min-height:0; min-width:0; }
+  .seat.present { background:var(--slate); color:var(--pale); }
+  .seat.lost { background:transparent; color:var(--rust); box-shadow:inset 0 0 0 3px var(--taupe); }
+  footer { font-size:clamp(17px,1.5vw,26px); min-height:1.4em; }
+  .source { margin:0; font-size:clamp(15px,1.25vw,22px); color:var(--pale); border-top:1px solid var(--taupe); padding-top:12px; }
+  .source b { font-weight:700; }
+  footer strong { color:var(--glow); }
+  @media (prefers-reduced-motion: no-preference) {
+    .seat.present { animation:pop .35s ease-out; }
+    .waiting .seat { animation:breathe 1.6s ease-in-out infinite; }
+    @keyframes pop { from { transform:scale(.6); } 60% { transform:scale(1.12); } }
+    @keyframes breathe { 50% { opacity:.55; } }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>כיתה שלמה נרשמת ברגע אחד</h1>
+  <div class="controls">
+    <fieldset aria-label="מספר סטודנטים">
+      <label><input type="radio" name="size" value="40" checked><span>40</span></label>
+      <label><input type="radio" name="size" value="100"><span>100</span></label>
+      <label><input type="radio" name="size" value="200"><span>200</span></label>
+    </fieldset>
+    <button id="go">🔊 השמעת הצליל</button>
+  </div>
+</header>
+<main>
+  <section id="old"><div class="top"><h2>הגרסה שהגשנו ב-Ex2</h2><div class="count"></div></div><div class="seats"></div></section>
+  <section id="new"><div class="top"><h2>הגרסה של הפרויקט</h2><div class="count"></div></div><div class="seats"></div></section>
+</main>
+<footer id="note" aria-live="polite"></footer>
+<p class="source"><b>על מה זה מבוסס?</b> שני שרתים אמיתיים רצים עכשיו על המחשב הזה: הקוד שהגשנו, מתוך היסטוריית ה-git, והקוד החדש. הטלפונים מדומים: תוכנה ששולחת לשניהם אותן בקשות. ✓ או ✕ נקבע לפי גיליון הנוכחות של כל שרת.</p>
+<script>
+const $ = id => document.getElementById(id), sides = ["old", "new"];
+const size = () => +document.querySelector("[name=size]:checked").value;
+const REPLAY_MS = 3200;  // the slowest phone of both versions answers at this point of the replay
+const START = "כל הטלפונים קולטים את אותו קוד באותו רגע. מי באמת יסומן נוכח?";
+
+function count(side, n) { $(side).querySelector(".count").innerHTML = `${n}<small> / ${size()}</small>`; }
+function empty() {
+  const n = size(), cols = { 40: 8, 100: 10, 200: 20 }[n];
+  for (const side of sides) {
+    const seats = $(side).querySelector(".seats");
+    seats.style.setProperty("--cols", cols); seats.style.setProperty("--rows", n / cols);
+    seats.innerHTML = '<div class="seat"></div>'.repeat(n);
+    count(side, 0);
+  }
+}
+function replay(data) {
+  const slowest = Math.max(...sides.flatMap(s => data[s].ms)), slow = REPLAY_MS / slowest;
+  for (const side of sides) {
+    const seats = $(side).querySelectorAll(".seat"); let n = 0;
+    data[side].ms.forEach((ms, i) => setTimeout(() => {
+      const ok = data[side].present[i];
+      seats[i].className = "seat " + (ok ? "present" : "lost"); seats[i].textContent = ok ? "✓" : "✕";
+      if (ok) count(side, ++n);
+    }, ms * slow));
+  }
+  setTimeout(() => {
+    const lost = data.old.present.filter(p => !p).length, lostNew = data.new.present.filter(p => !p).length;
+    const time = s => (Math.max(...data[s].ms) / 1000).toFixed(2);
+    $("note").innerHTML = `<strong>${lost} סטודנטים נרשמו ולא סומנו נוכחים בגרסה הישנה.</strong> בגרסה החדשה: ${lostNew}. ` +
+      `בהילוך איטי: במציאות ${time("old")} מול ${time("new")} שניות.`;
+    $("go").disabled = false;
+  }, REPLAY_MS + 400);
+}
+$("go").onclick = async () => {
+  $("go").disabled = true; empty();
+  document.body.classList.add("waiting");
+  $("note").textContent = `${size()} סטודנטים מצטרפים לשתי הגרסאות…`;
+  try {
+    const send = () => fetch(`/run/${size()}`, { method: "POST" });
+    const r = await send().catch(send), data = await r.json();  // one more try if the connection dropped
+    if (!r.ok) throw new Error(data.error);
+    document.body.classList.remove("waiting");
+    $("note").textContent = "הצליל נשמע!";
+    replay(data);
+  } catch (e) {
+    document.body.classList.remove("waiting");
+    $("note").textContent = "ההרצה לא הצליחה. נסו שוב. " + e.message; $("go").disabled = false;
+  }
+};
+document.querySelectorAll("[name=size]").forEach(r => r.onchange = () => { if (!$("go").disabled) { empty(); $("note").textContent = START; } });
+empty(); $("note").textContent = START;
+</script>
+</body>
+</html>

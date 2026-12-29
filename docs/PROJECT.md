@@ -16,7 +16,7 @@ In Ex2 the tool worked in a demo with a few phones. The project makes it somethi
 | P-6 | On a public address, the lecturer PIN can't be guessed by trying | Login tests | ✅ |
 | P-7 | A recording becomes a transcript and teaching feedback without copying text | Tests with a fake AI | 🔧 Built, not tried with a real provider |
 | P-8 | A recording is not kept on the server after it is transcribed | `tests/test_product.py` | ✅ |
-| P-9 | Every push is tested on Windows and Linux | GitHub Actions | 🔧 Ready, runs from the first push |
+| P-9 | Every push is tested on Windows and Linux | GitHub Actions | ✅ |
 | P-10 | The laptop start script never uses an address that is known to be offline | Run once with a real tunnel: the address answered. Replacing a dead address was not triggered in the test | ✅ |
 
 The decisions and their reasons are D-25 to D-28 in the [SRS](SRS.md).

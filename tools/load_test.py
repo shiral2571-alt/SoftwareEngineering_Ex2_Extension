@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 PIN = "4242"
@@ -75,8 +76,10 @@ def together(jobs):
         t.join()
 
 
-def run_class(phones: int, app_dir: Path, steady_s: float) -> dict:
-    port, log = free_port(), []
+@contextmanager
+def running_server(app_dir: Path):
+    """The app from `app_dir` with an empty temporary database. Yields (port, path of the server's log)."""
+    port = free_port()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = {**os.environ, "DB_PATH": str(Path(tmp) / "load.db"), "PORT": str(port), "LECTURER_PIN": PIN}
         env.pop("PUBLIC_URL", None)
@@ -84,28 +87,45 @@ def run_class(phones: int, app_dir: Path, steady_s: float) -> dict:
         with open(errors_path, "wb") as out:
             server = subprocess.Popen([sys.executable, "run.py"], cwd=app_dir, env=env, stdout=out, stderr=out)
         try:
-            return _scenario(phones, port, log, steady_s, server, errors_path)
+            for _ in range(60):
+                if Client(port, []).call("GET", "/lecturer")[0] == 200:
+                    break
+                if server.poll() is not None:
+                    raise SystemExit("The server did not start:\n" + errors_path.read_text(errors="replace")[-2000:])
+                time.sleep(0.25)
+            yield port, errors_path
         finally:
             server.terminate()
             server.wait(10)
 
 
-def _scenario(phones, port, log, steady_s, server, errors_path) -> dict:
+def open_class(port: int, log: list, names: list[str]) -> tuple[Client, int]:
+    """Log in as the lecturer, create a course with these students and open a lecture."""
     teacher = Client(port, log)
-    for _ in range(60):
-        if teacher.call("GET", "/lecturer")[0] == 200:
-            break
-        if server.poll() is not None:
-            raise SystemExit("The server did not start:\n" + errors_path.read_text(errors="replace")[-2000:])
-        time.sleep(0.25)
     teacher.call("POST", "/lecturer/login", f"pin={PIN}".encode(), content_type="application/x-www-form-urlencoded")
     cid = teacher.call("POST", "/api/l/courses", {"name": "Load test"})[1]["id"]
-    names = [f"Student {i:03d}" for i in range(phones)]
     csv = ("name\n" + "\n".join(names)).encode()
     part = b'--X\r\nContent-Disposition: form-data; name="file"; filename="r.csv"\r\n\r\n' + csv + b"\r\n--X--\r\n"
     teacher.call("POST", f"/api/l/courses/{cid}/roster", part, content_type="multipart/form-data; boundary=X")
     lid = teacher.call("POST", f"/api/l/courses/{cid}/lectures", {"title": "Load"})[1]["id"]
     teacher.call("POST", f"/api/l/lectures/{lid}/state", {"action": "open"})
+    return teacher, lid
+
+
+def play_sound(teacher: Client, lid: int) -> str:
+    """The lecturer starts the check-in; returns the code that the phones hear."""
+    teacher.call("POST", f"/api/l/lectures/{lid}/checkin", {"action": "start", "channel": "sound"})
+    return teacher.call("POST", f"/api/l/lectures/{lid}/token", {})[1]["token"]
+
+
+def run_class(phones: int, app_dir: Path, steady_s: float) -> dict:
+    with running_server(app_dir) as (port, errors_path):
+        return _scenario(phones, port, steady_s, errors_path)
+
+
+def _scenario(phones, port, steady_s, errors_path) -> dict:
+    log, names = [], [f"Student {i:03d}" for i in range(phones)]
+    teacher, lid = open_class(port, log, names)
     question = {"text": "Q", "kind": "quiz", "options": ["a", "b", "c"], "correct": 1}
     pid = teacher.call("POST", f"/api/l/lectures/{lid}/polls", {"title": "P", "questions": [question]})[1]["id"]
     teacher.call("POST", f"/api/l/polls/{pid}", {"action": "launch"})
@@ -131,8 +151,7 @@ def _scenario(phones, port, log, steady_s, server, errors_path) -> dict:
              + [lambda: idle(teacher, f"/api/l/lectures/{lid}", 2.5)])
 
     # 3. the sound plays: every phone reports the same code at the same instant, then refreshes
-    teacher.call("POST", f"/api/l/lectures/{lid}/checkin", {"action": "start", "channel": "sound"})
-    token = teacher.call("POST", f"/api/l/lectures/{lid}/token", {})[1]["token"]
+    token = play_sound(teacher, lid)
     gate = threading.Barrier(phones)
 
     def check_in(c):
