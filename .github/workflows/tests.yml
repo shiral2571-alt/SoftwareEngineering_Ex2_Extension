@@ -37,6 +37,19 @@ jobs:
         run: python tools/load_test.py --phones 40 | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
 
+  cloud-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Set up the cloud version, then update it
+        run: |
+          mkdir www && echo "# default" > www/demo_pythonanywhere_com_wsgi.py
+          export WWW_DIR="$PWD/www"
+          bash tools/setup_cloud.sh && bash tools/setup_cloud.sh | grep -q "https://demo.pythonanywhere.com"
+
   docker:
     runs-on: ubuntu-latest
     steps:

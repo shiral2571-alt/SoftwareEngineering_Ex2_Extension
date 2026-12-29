@@ -33,7 +33,7 @@ The decisions and their reasons are D-25 to D-30 in the [SRS](SRS.md).
 | 4 | **Recordings** to teaching feedback | Background job for Gemini and OpenAI | ✅ Built 29.12 |
 | 5 | **Automatic tests and cloud setup** | GitHub Actions, Docker, deployment guide | ✅ Built 29.12 |
 | 6 | **Accounts, home page and first-course guide** | Two lecturers on one server, fully separate | ✅ Built 29.12 |
-| 7 | **Go live:** deploy, try a real recording, rehearse with real phones | | ⬜ Next |
+| 7 | **Go live:** ✅ deployed (2026-12-29). Left: try a real recording, rehearse with several real phones | | 🔄 In progress |
 
 ## Before and after, in one sentence each
 - **Ex2:** we built a demo that works.

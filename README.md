@@ -2,6 +2,8 @@
 
 Course project, Introduction to Software Engineering (OOP/OOD): **Ex2, turned from a demo into a product.**
 
+**Live:** https://soundcheck.pythonanywhere.com
+
 > **This repository is the extension of Ex2.** It starts from the submitted version of
 > [SoftwareEngineering_Ex2](https://github.com/shiral2571-alt/SoftwareEngineering_Ex2) (commit `b7b8031`, with its full history),
 > and continues development from there. The original repository stays as it was submitted.
@@ -13,7 +15,7 @@ In Ex2 we built a demo that works. In the project we asked what stops a lecturer
 |---|---|---|
 | **Check-ins were lost when a whole class checked in together:** with 40 simulated phones, only 25 students were marked present | Every request uses its own database connection; a production server instead of the development one | [Load test](docs/LOAD_TEST.md): 200 of 200 marked present, no failed requests |
 | **An old database file broke the app** (it happened on a teammate's laptop) | Files are upgraded automatically, after a backup | Tests with a real first-version file, and with an upgrade that fails in the middle |
-| **The address changed on every start,** and sometimes never went online | Can run on a cloud host with a fixed address; the laptop start script checks the address and replaces a dead one | [Deployment guide](docs/DEPLOY.md) |
+| **The address changed on every start,** and sometimes never went online | Runs on a free cloud host with a fixed address; the laptop start script checks the address and replaces a dead one | [Deployment guide](docs/DEPLOY.md) |
 | **One shared PIN:** everyone who logged in saw every course, and the list of all students was open to anyone with the address | Accounts for lecturers, fully separate; a class code for students | [A test](tests/test_accounts.py) tries every lecturer address as another lecturer |
 | **A new user needed us next to them** | A home page, an upload that finds the names in any Excel list, and a guide to the first check-in | Walked through in a browser. **Not yet tried by a new lecturer** |
 | **Teaching feedback needed a transcript** pasted by hand | Upload the recording itself; it is transcribed and reviewed in the background | Tests with a fake AI. **Not yet tried with a real provider** |
