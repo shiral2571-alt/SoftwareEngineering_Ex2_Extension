@@ -16,16 +16,18 @@ class JobRunner:
     def __init__(self, background: bool | None = None):
         self.background = os.environ.get("BACKGROUND_JOBS", "1") != "0" if background is None else background
         self._jobs: dict[str, dict] = {}
+        self._owners: dict[str, int | None] = {}
         self._lock = threading.Lock()
 
-    def start(self, task) -> str:
+    def start(self, task, owner: int | None = None) -> str:
         """`task(progress)` does the work and returns the result; `progress(text)` tells the user what is happening."""
         job_id = secrets.token_urlsafe(12)
         with self._lock:
             finished = [k for k, j in self._jobs.items() if j["state"] != "running"]
             for k in finished[:max(0, len(self._jobs) - self.KEEP + 1)]:
-                del self._jobs[k]
+                del self._jobs[k], self._owners[k]
             self._jobs[job_id] = {"state": "running", "step": "Starting…"}
+            self._owners[job_id] = owner
         if self.background:
             threading.Thread(target=self._run, args=(job_id, task), daemon=True).start()
         else:
@@ -40,6 +42,10 @@ class JobRunner:
             update(result=task(lambda text: update(step=text)), state="done")
         except Exception as e:  # shown to the lecturer; a failed job must never look like it is still running
             update(state="failed", error=str(e) or e.__class__.__name__)
+
+    def owner_of(self, job_id: str) -> int | None:
+        with self._lock:
+            return self._owners.get(job_id)
 
     def get(self, job_id: str) -> dict | None:
         with self._lock:

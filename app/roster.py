@@ -1,22 +1,25 @@
 """Courses and their rosters. Loaded from a file, not from Moodle (SRS CON-1, FR-2.x).
 
 The lecturer's real list has **names only**: student ID numbers were removed for privacy (SRS D-3).
-Every student gets an internal key derived from the name; an ID column is used only if a file has one.
-A student who appears in two courses is the same person (same name → same key → same phone).
+Every student gets an internal key derived from the name. ID numbers in a file are ignored.
+A student who appears in two courses of one lecturer is the same person (same name → same key → same phone).
+Two lecturers never share a student, even with the same name: otherwise one could reset the other's phones (D-29).
 """
-import csv
 import hashlib
-import io
+import re
+import secrets
 import sqlite3
 import time
 import unicodedata
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from .name_finder import is_header, names_from_file
+
 
 @dataclass(frozen=True)
 class Student:
-    student_id: str  # internal key; the real ID number only if the file provides one
+    student_id: str  # internal key, never a real ID number
     name: str
 
 
@@ -30,6 +33,17 @@ def key_for_name(name: str) -> str:
     return "N" + hashlib.sha1(normalize_name(name).encode("utf-8")).hexdigest()[:10]
 
 
+def student_key(lecturer_id: int, key: str) -> str:
+    return f"{lecturer_id}:{key}"
+
+
+JOIN_ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679"  # no look-alikes, as in attendance.py
+
+
+def new_join_code() -> str:
+    return "".join(secrets.choice(JOIN_ALPHABET) for _ in range(7))
+
+
 # ------------------------------------------------------------------ sources (Open/Closed: add Moodle later)
 class RosterSource(ABC):
     """Where a student list comes from."""
@@ -38,58 +52,41 @@ class RosterSource(ABC):
     def load(self) -> list[Student]: ...
 
 
-class TableRosterSource(RosterSource):
-    """Rows with a header: one full-name column, or first + last name columns. An ID column is optional."""
+def students_from(names: list[str]) -> list[Student]:
+    seen = set()
+    for name in names:
+        if normalize_name(name) in seen:
+            raise ValueError(f"The name '{name}' appears twice — add something to tell them apart")
+        seen.add(normalize_name(name))
+    return [Student(key_for_name(n), n) for n in names]
 
-    ID_HEADERS = ("student_id", "id", "student id", "student number", "ת.ז", "תז", "מספר סטודנט")
-    NAME_HEADERS = ("name", "full name", "full_name", "student name", "שם", "שם מלא", "שם הסטודנט")
-    FIRST_HEADERS = ("first name", "first_name", "firstname", "שם פרטי")
-    LAST_HEADERS = ("last name", "last_name", "lastname", "surname", "שם משפחה")
 
-    def __init__(self, header: list[str], rows: list[list[str]]):
-        self.header, self.rows = header, rows
+class FileRosterSource(RosterSource):
+    """An Excel or CSV file; name_finder.py finds the names in it."""
+
+    def __init__(self, data: bytes):
+        self.data = data
 
     def load(self) -> list[Student]:
-        cols = {str(h).strip().lower(): i for i, h in enumerate(self.header) if h is not None and str(h).strip()}
-        pick = lambda options: next((cols[h] for h in options if h in cols), None)
-        id_col, name_col = pick(self.ID_HEADERS), pick(self.NAME_HEADERS)
-        first_col, last_col = pick(self.FIRST_HEADERS), pick(self.LAST_HEADERS)
-        if name_col is None and (first_col is None or last_col is None):
-            raise ValueError(f"The file needs a name column (or first + last name), got: {list(cols)}")
-
-        students, seen = [], set()
-        for row in self.rows:
-            get = lambda i: (str(row[i]).strip() if i is not None and i < len(row) and row[i] is not None else "")
-            name = get(name_col) or f"{get(first_col)} {get(last_col)}".strip()
-            name = " ".join(name.split())
-            if not name:
-                continue
-            if normalize_name(name) in seen:
-                raise ValueError(f"The name '{name}' appears twice — add something to tell them apart")
-            seen.add(normalize_name(name))
-            students.append(Student(get(id_col) or key_for_name(name), name))
-        return students
+        return students_from(names_from_file(self.data)[0])
 
 
-class CsvRosterSource(TableRosterSource):
+class PastedRosterSource(RosterSource):
+    """Names as text, one student per line; also cells copied from Excel. ID numbers are left out (D-3)."""
+
     def __init__(self, text: str):
-        rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))  # Excel adds a BOM
-        super().__init__(rows[0] if rows else [], rows[1:])
+        self.text = text
 
-
-class XlsxRosterSource(TableRosterSource):
-    def __init__(self, data: bytes):
-        from openpyxl import load_workbook
-        ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-        rows = [list(r) for r in ws.iter_rows(values_only=True)]
-        super().__init__(rows[0] if rows else [], rows[1:])
-
-
-def roster_source_for(filename: str, data: bytes) -> RosterSource:
-    """Factory: pick the parser by file extension."""
-    if filename.lower().endswith((".xlsx", ".xlsm")):
-        return XlsxRosterSource(data)
-    return CsvRosterSource(data.decode("utf-8-sig"))
+    def load(self) -> list[Student]:
+        names = []
+        for line in self.text.splitlines():
+            cells = [" ".join(c.split()) for c in re.split(r"[\t,;]", line) if c.strip()]
+            if not names and cells and is_header(cells):
+                continue
+            name = " ".join(c for c in cells if not re.fullmatch(r"[\d\s.-]+", c))
+            if name:
+                names.append(name)
+        return students_from(names)
 
 
 # ------------------------------------------------------------------ courses
@@ -97,16 +94,21 @@ class CourseService:
     def __init__(self, db: sqlite3.Connection, clock=time.time):
         self.db, self.clock = db, clock
 
-    def create(self, name: str) -> int:
+    def create(self, lecturer_id: int, name: str) -> int:
         if not name.strip():
             raise ValueError("Course name is required")
-        return self.db.execute("INSERT INTO courses(name, created_at) VALUES (?, ?)",
-                               (name.strip(), self.clock())).lastrowid
+        return self.db.execute("INSERT INTO courses(lecturer_id, name, join_code, created_at) VALUES (?, ?, ?, ?)",
+                               (lecturer_id, name.strip(), new_join_code(), self.clock())).lastrowid
 
-    def all(self) -> list[dict]:
+    def of_lecturer(self, lecturer_id: int) -> list[dict]:
         return [dict(r) for r in self.db.execute(
             "SELECT c.*, (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id) AS students "
-            "FROM courses c ORDER BY c.id")]
+            "FROM courses c WHERE c.lecturer_id = ? ORDER BY c.id", (lecturer_id,))]
+
+    def by_code(self, code: str) -> dict | None:
+        """The course of a class code (from the Join QR, or typed by hand)."""
+        r = self.db.execute("SELECT * FROM courses WHERE join_code = ?", (code.strip().upper(),)).fetchone()
+        return dict(r) if r else None
 
     def get(self, course_id: int) -> dict | None:
         r = self.db.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
@@ -122,12 +124,14 @@ class CourseRoster:
     def import_into(self, course_id: int, source: RosterSource) -> int:
         """Add the file's students to the course (existing students and their history are kept)."""
         students = source.load()
+        owner = self.db.execute("SELECT lecturer_id FROM courses WHERE id = ?", (course_id,)).fetchone()[0]
         with self.db.transaction():  # all the names or none
             for s in students:
-                self.db.execute("INSERT INTO students(student_id, name) VALUES (?, ?) "
-                                "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name", (s.student_id, s.name))
+                key = student_key(owner, s.student_id)
+                self.db.execute("INSERT INTO students(student_id, lecturer_id, name) VALUES (?, ?, ?) "
+                                "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name", (key, owner, s.name))
                 self.db.execute("INSERT OR IGNORE INTO enrollments(course_id, student_id) VALUES (?, ?)",
-                                (course_id, s.student_id))
+                                (course_id, key))
         return len(students)
 
     def students_of(self, course_id: int) -> list[Student]:
@@ -142,17 +146,11 @@ class CourseRoster:
     def courses_of(self, student_id: str) -> list[int]:
         return [r[0] for r in self.db.execute("SELECT course_id FROM enrollments WHERE student_id = ?", (student_id,))]
 
-    def all_names(self) -> list[str]:
-        return [r[0] for r in self.db.execute("SELECT name FROM students ORDER BY name")]
-
     def get(self, student_id: str) -> Student | None:
         r = self.db.execute("SELECT student_id, name FROM students WHERE student_id = ?", (student_id,)).fetchone()
         return Student(r["student_id"], r["name"]) if r else None
 
-    def find_by_name(self, name: str) -> Student | None:
-        """Exact match after normalising spaces and letter case."""
+    def find_by_name(self, course_id: int, name: str) -> Student | None:
+        """Exact match in this course, after normalising spaces and letter case."""
         wanted = normalize_name(name)
-        for r in self.db.execute("SELECT student_id, name FROM students"):
-            if normalize_name(r["name"]) == wanted:
-                return Student(r["student_id"], r["name"])
-        return None
+        return next((s for s in self.students_of(course_id) if normalize_name(s.name) == wanted), None)

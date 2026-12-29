@@ -3,7 +3,6 @@ WORKDIR /srv
 COPY requirements-cloud.txt .
 RUN pip install --no-cache-dir -r requirements-cloud.txt
 COPY app app
-COPY data/sample_roster.csv data/sample_roster.csv
 COPY wsgi.py .
 RUN useradd --create-home tool && mkdir /data && chown tool /data
 USER tool

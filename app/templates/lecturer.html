@@ -4,22 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lecturer Dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 <script src="https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="/static/sound.js"></script>
 </head>
 <body>
-{% if not authed %}
-<main>
-  <h1>🎓 Lecturer</h1>
-  <form class="card" method="post" action="/lecturer/login">
-    <label for="pin">Lecturer PIN (printed in the server window)</label>
-    <input id="pin" name="pin" type="password" autocomplete="current-password" autofocus>
-    {% if login_error %}<p class="small" role="alert" style="margin:8px 0 0"><b>{{ login_error }}</b></p>{% endif %}
-    <button class="primary big" style="margin-top:12px">Enter</button>
+{% if not me %}
+<main class="auth">
+  <p><a href="/" style="color:var(--muted)">Acoustic Attendance</a></p>
+  <h1 id="authTitle">Sign in</h1>
+  <form class="card" id="authForm">
+    <div id="nameField" class="hidden"><label for="aName">Your name</label><input id="aName" autocomplete="name"></div>
+    <label for="aEmail">Email</label>
+    <input id="aEmail" type="email" autocomplete="username" required>
+    <label for="aPass">Password <span id="passHint" class="hidden">(at least 8 characters)</span></label>
+    <input id="aPass" type="password" required>
+    {% if unclaimed %}<details id="pinField" class="hidden" style="margin-top:12px"><summary class="small">This server already has courses. Are they yours?</summary>
+      <label for="aPin">Type the server PIN, printed in the server window, to move them to this account</label>
+      <input id="aPin" autocomplete="off" inputmode="numeric"></details>{% endif %}
+    <p class="bad small" id="authMsg" role="alert"></p>
+    <button class="primary big" id="authBtn">Sign in</button>
+    <p class="muted small" id="authNote" style="margin-bottom:0"></p>
   </form>
+  <p style="text-align:center"><button class="link" id="authSwitch"></button></p>
 </main>
+<script>
+  let creating = false;
+  function show(isNew) {
+    creating = isNew;
+    $("authTitle").textContent = isNew ? "Create an account" : "Sign in";
+    $("authBtn").textContent = isNew ? "Create account" : "Sign in";
+    $("authSwitch").textContent = isNew ? "I already have an account" : "Create an account";
+    $("authNote").textContent = isNew ? "Your email is only your sign-in name. We don't send mail or check the address, so keep your password somewhere safe."
+      : "Forgot your password? Ask whoever runs this server for a new one.";
+    ["nameField", "passHint", "pinField"].forEach(id => $(id)?.classList.toggle("hidden", !isNew));
+    $("aPass").autocomplete = isNew ? "new-password" : "current-password";
+    $("authMsg").textContent = "";
+    $(isNew ? "aName" : "aEmail").focus();
+  }
+  $("authSwitch").onclick = () => show(!creating);
+  $("authForm").onsubmit = async e => {
+    e.preventDefault();
+    $("authBtn").disabled = true;
+    let r;
+    try {
+      r = await api(creating ? "/api/auth/signup" : "/api/auth/login",
+        { name: $("aName").value, email: $("aEmail").value, password: $("aPass").value, pin: $("aPin")?.value.trim() });
+    } catch { r = { error: "No connection to the server. Try again" }; }
+    if (r.ok) { location.href = "/lecturer"; return; }
+    $("authBtn").disabled = false;
+    $("authMsg").textContent = r.error || "Something went wrong. Try again";
+  };
+  show(location.hash === "#new");
+</script>
 {% else %}
 <main class="wide">
   <!-- Top bar: course picker and global actions -->
@@ -32,10 +71,36 @@
     <a class="btn" id="exportBtn" href="#">⬇ Excel</a>
     <button id="assignBtn">📝 Assignments</button>
     <button id="settingsBtn">⚙ Settings</button>
-    <form method="post" action="/lecturer/logout" style="margin:0"><button class="small-btn">Log out</button></form>
+    <button class="small-btn" id="logoutBtn">Sign out</button>
   </div>
 
-  <div class="layout">
+  <!-- The first course: one name, one paste -->
+  <section id="courseForm" class="card hidden" style="max-width:620px;margin:4vh auto">
+    <h1 id="courseFormTitle" style="font-size:1.5rem;font-weight:800">Create your first course</h1>
+    <label for="cName">Course name</label>
+    <input id="cName" placeholder="e.g. Introduction to Software Engineering">
+    <label for="cFile">Student list</label>
+    <div class="toolbar"><button id="cUpload">⬆ Upload Excel or CSV</button>
+      <input type="file" id="cFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple></div>
+    <p class="small" id="cFileMsg" role="status">Any list with names works. We find them, and you check them here.</p>
+    <textarea id="cNames" rows="8" dir="auto" aria-label="Student names, one per line" placeholder="…or type or paste names, one per line"></textarea>
+    <p class="muted small">Only names are kept. ID numbers and emails in the file are not. No list yet? <button class="link small" id="cSample" style="padding:0">Try it with sample names</button></p>
+    <p class="bad small" id="cMsg" role="alert"></p>
+    <div class="toolbar"><button class="primary" id="cCreate">Create course</button><button id="cCancel" class="hidden">Cancel</button></div>
+  </section>
+
+  <!-- Four steps to a first check-in; disappears when they are done -->
+  <section id="startCard" class="card start hidden">
+    <div class="row"><b class="grow">Your first check-in</b><button class="link small" id="startHide">Hide</button></div>
+    <ol>
+      <li id="st1"><b>1. Create a lecture</b><br>Type a title on the left and press +.</li>
+      <li id="st2"><b>2. Open it</b><br>Press “Open lecture”. Until then only you see it.</li>
+      <li id="st3"><b>3. Students join</b><br>Press “Join QR”. They scan it and pick their name.</li>
+      <li id="st4"><b>4. Check in</b><br>Press “Start check-in” and watch the list fill.</li>
+    </ol>
+  </section>
+
+  <div class="layout" id="layout">
     <!-- Lecture list -->
     <aside class="card">
       <h2>Lectures</h2>
@@ -45,9 +110,12 @@
       <hr style="border:none;border-top:1px solid var(--line);margin:12px 0">
       <h2>Course list</h2>
       <p class="muted small" id="rosterInfo"></p>
-      <input type="file" id="rosterFile" accept=".csv,.xlsx">
-      <button class="small-btn" id="rosterBtn" style="margin-top:6px">Import names</button>
-      <p class="muted small">A <code>name</code> column, or <code>first name</code> + <code>last name</code>. No ID numbers.</p>
+      <button class="small-btn" id="rosterUpload">⬆ Upload Excel or CSV</button>
+      <input type="file" id="rosterFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
+      <p class="small" id="rosterMsg" role="status" style="margin:6px 0"></p>
+      <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste names, one per line" aria-label="Names to add, one per line"></textarea>
+      <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add names</button>
+      <p class="muted small">Students who are already on the list stay as they are.</p>
     </aside>
 
     <!-- One lecture -->
@@ -188,11 +256,11 @@
       <button class="small-btn" id="clearKeyBtn">Remove key</button>
     </div>
     <p class="small" id="aiMsg"></p>
-    <h2 style="margin-top:14px">📱 Phone address</h2>
+    <div id="publicBox"><h2 style="margin-top:14px">📱 Phone address</h2>
     <label for="publicUrl">The https:// link phones use (e.g. the tunnel link). Every QR code points here.</label>
     <div class="row"><input id="publicUrl" class="grow" placeholder="https://….trycloudflare.com">
       <button class="small-btn" id="savePublicBtn">Save</button></div>
-    <p class="small" id="publicMsg"></p>
+    <p class="small" id="publicMsg"></p></div>
     <h2 style="margin-top:14px">🔊 Check-in sound</h2>
     <label for="protocol">Sound</label>
     <select id="protocol">
@@ -202,6 +270,16 @@
     <label for="volume">Volume (1–100)</label>
     <input id="volume" type="number" min="1" max="100" value="50">
     <button class="small-btn" id="testSoundBtn" style="margin-top:8px">Play a test sound</button>
+    <h2 style="margin-top:22px">👤 Account</h2>
+    <p class="muted small" style="margin:0">{{ me.name }} · {{ me.email }}</p>
+    <label for="oldPass">Current password</label><input id="oldPass" type="password" autocomplete="current-password">
+    <label for="newPass">New password (at least 8 characters)</label><input id="newPass" type="password" autocomplete="new-password">
+    <p class="small" id="passMsg" role="status"></p>
+    <button class="small-btn" id="passBtn">Change password</button>
+    <h2 style="margin-top:22px">Delete</h2>
+    <p class="muted small">This can't be undone. Download the Excel file first if you need the attendance.</p>
+    <div class="toolbar"><button class="small-btn bad" id="delCourseBtn">Delete this course</button>
+      <button class="small-btn bad" id="delAccountBtn">Delete my account</button></div>
   </div>
 </div>
 
@@ -247,29 +325,92 @@ $("protocol").onchange = () => { prefs.protocol = $("protocol").value; savePrefs
 $("volume").onchange = () => { prefs.volume = $("volume").value; savePrefs(); };
 
 // ---------- courses ----------
+let joinCode = "";
 async function loadCourses(selectId) {
   const cs = await api("/api/l/courses");
+  if (cs.ok === false) { location.reload(); return; }  // signed out in another tab
+  showCourseForm(!cs.length, !cs.length);
+  if (!cs.length) { courseId = lectureId = null; return; }
   $("courseSel").innerHTML = cs.map(c => `<option value="${c.id}">${esc(c.name)} (${c.students})</option>`).join("");
   courseId = selectId || prefs.courseId || cs[0]?.id;
   if (cs.length && !cs.some(c => c.id == courseId)) courseId = cs[0].id;
   $("courseSel").value = courseId;
   const c = cs.find(c => c.id == courseId);
+  joinCode = c.join_code;
   $("rosterInfo").textContent = c ? `${c.students} students in this course.` : "";
   $("exportBtn").href = `/api/l/courses/${courseId}/export.xlsx`;
   await loadLectures();
 }
 $("courseSel").onchange = () => { prefs.courseId = +$("courseSel").value; savePrefs(); lectureId = null; loadCourses(prefs.courseId); };
-$("newCourseBtn").onclick = async () => {
-  const name = prompt("Course name");
-  if (!name) return;
-  const r = await api("/api/l/courses", { name });
-  if (r.ok) { prefs.courseId = r.id; savePrefs(); loadCourses(r.id); } else alert(r.error);
+// The first course and every later one use the same form.
+function showCourseForm(on, first) {
+  $("courseForm").classList.toggle("hidden", !on);
+  $("layout").classList.toggle("hidden", on);
+  if (on) $("startCard").classList.add("hidden");
+  ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "assignBtn"].forEach(id => $(id).classList.toggle("hidden", on));
+  $("courseFormTitle").textContent = first ? "Create your first course" : "New course";
+  $("cCancel").classList.toggle("hidden", first);
+}
+$("newCourseBtn").onclick = () => { $("cName").value = $("cNames").value = $("cMsg").textContent = $("cFileMsg").textContent = ""; showCourseForm(true, false); $("cName").focus(); };
+$("cCancel").onclick = () => { showCourseForm(false); renderStart(); };
+// A chosen (or dropped) file only fills the text box; the lecturer checks the names and then saves them.
+function nameUpload(button, input, box, msg) {
+  let fromFile = null;
+  const say = (text, kind) => { $(msg).textContent = text; $(msg).className = "small " + kind; };
+  async function read(files) {
+    const names = [], notes = [], bad = [];
+    say("Reading the list…", "muted");
+    for (const f of files) {
+      const fd = new FormData(); fd.append("file", f);
+      let r;
+      try { r = await api("/api/l/names", fd); } catch { r = { error: "No connection to the server. Try again" }; }
+      if (!r.ok) { bad.push(`${f.name}: ${r.error || "can't be read"}`); continue; }
+      names.push(...r.names);
+      if (r.guessed) notes.push("The file has no column titles we know, so look over the names.");
+      if (r.twice.length) notes.push(`Two students have the same name (${r.twice.join(", ")}). Add something to tell them apart.`);
+    }
+    if (names.length) {
+      const typed = $(box).value.trim();  // a second choice replaces the first file, but never what was typed
+      $(box).value = [...(typed && typed !== fromFile ? [typed] : []), ...names].join("\n");
+      fromFile = names.join("\n"); $(box).rows = 10;
+    }
+    say([...bad, ...(names.length ? [`Found ${names.length} names. Check them, then save.`] : []), ...new Set(notes)].join(" "),
+      bad.length ? "bad" : notes.length ? "warn" : "ok");
+  }
+  $(button).onclick = () => $(input).click();
+  $(input).onchange = async () => { const files = [...$(input).files]; $(input).value = ""; if (files.length) await read(files); };
+  $(box).ondragover = e => e.preventDefault();
+  $(box).ondrop = e => { if (e.dataTransfer.files.length) { e.preventDefault(); read([...e.dataTransfer.files]); } };
+}
+nameUpload("cUpload", "cFile", "cNames", "cFileMsg");
+nameUpload("rosterUpload", "rosterFile", "rosterText", "rosterMsg");
+$("cSample").onclick = () => {
+  if (!$("cName").value) $("cName").value = "Trial course";
+  $("cNames").value = ["Noa Levi", "Daniel Cohen", "Maya Mizrahi", "Yonatan Peretz", "Tamar Biton", "Omer Katz"].join("\n");
 };
+$("cCreate").onclick = async () => {
+  $("cCreate").disabled = true; $("cMsg").textContent = "";
+  const r = await api("/api/l/courses", { name: $("cName").value, names: $("cNames").value });
+  $("cCreate").disabled = false;
+  if (!r.ok) { $("cMsg").textContent = r.error; return; }
+  prefs.courseId = r.id; prefs.startHidden = false; savePrefs(); lectureId = null; L = null;
+  toast(r.count ? `Course created with ${r.count} students` : "Course created. Add the names on the left");
+  await loadCourses(r.id); refresh();
+};
+function renderStart() {
+  const lec = L?.lecture, joined = L?.rows?.some(r => r.registered), checked = L?.rows?.some(r => r.method === "sound" || r.method === "qr");
+  const done = [!!lec, !!lec && lec.state !== "draft", !!joined, !!checked], next = done.indexOf(false);
+  if (next < 0 && !prefs.startHidden) { prefs.startHidden = true; savePrefs(); }
+  $("startCard").classList.toggle("hidden", !!prefs.startHidden || !$("courseForm").classList.contains("hidden"));
+  done.forEach((d, i) => $("st" + (i + 1)).className = d ? "done" : i === next ? "next" : "");
+}
+$("startHide").onclick = () => { prefs.startHidden = true; savePrefs(); renderStart(); };
+$("logoutBtn").onclick = async () => { await api("/api/auth/logout", {}); location.href = "/"; };
 $("rosterBtn").onclick = async () => {
-  const f = $("rosterFile").files[0]; if (!f) return;
-  const fd = new FormData(); fd.append("file", f);
+  const fd = new FormData(); fd.append("text", $("rosterText").value);
   const r = await api(`/api/l/courses/${courseId}/roster`, fd);
-  r.ok ? toast(`Imported ${r.count} students`) : alert(r.error);
+  if (!r.ok) return alert(r.error);
+  $("rosterMsg").textContent = $("rosterText").value = ""; $("rosterText").rows = 3; toast(`${r.count} students are on the list`);
   loadCourses(courseId);
 };
 
@@ -364,7 +505,11 @@ function stopBroadcast() {
 let publicUrl = "";
 const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const phoneBase = () => publicUrl || (isLocal() ? "" : location.origin);
-async function loadPublicUrl() { publicUrl = (await api("/api/l/public-url")).public_url || ""; }
+async function loadPublicUrl() {
+  const r = await api("/api/l/public-url");
+  publicUrl = r.public_url || "";
+  $("publicBox").classList.toggle("hidden", !!r.fixed);  // the server's address is used for everyone
+}
 function localWarning() {
   if (phoneBase()) return false;
   alert("Phones can't open a localhost address. Paste the https:// tunnel link in ⚙ Settings → Phone address, then try again.");
@@ -377,7 +522,7 @@ function showQr(title, url, checkin) {
   $("ovEnd").classList.toggle("hidden", !checkin);
   $("overlay").classList.remove("hidden");
 }
-$("joinQrBtn").onclick = () => { if (!localWarning()) showQr("Scan to open the class app", phoneBase() + "/", false); };
+$("joinQrBtn").onclick = () => { if (!localWarning()) showQr(`Scan to join, or type the class code: ${joinCode}`, `${phoneBase()}/c/${joinCode}`, false); };
 $("ovHide").onclick = () => $("overlay").classList.add("hidden");
 
 // ---------- attendance sheet ----------
@@ -608,9 +753,11 @@ $("testSoundBtn").onclick = () => { try { Sound.broadcast("TEST", $("protocol").
 
 // ---------- refresh loop ----------
 async function refresh() {
-  if (!lectureId) { $("noLecture").classList.remove("hidden"); $("lecView").classList.add("hidden"); return; }
-  L = await api(`/api/l/lectures/${lectureId}`);
-  if (!L.lecture) return;
+  if (!lectureId) L = null;
+  if (!lectureId) { renderStart(); $("noLecture").classList.remove("hidden"); $("lecView").classList.add("hidden"); return; }
+  const asked = lectureId, state = await api(`/api/l/lectures/${asked}`);
+  if (asked !== lectureId || !state.lecture) return;  // another lecture was chosen meanwhile
+  L = state;
   const lec = L.lecture, st = lec.state;
   $("noLecture").classList.add("hidden"); $("lecView").classList.remove("hidden");
   $("lecState").className = "state " + st; $("lecState").textContent = STATE_LABEL[st];
@@ -628,7 +775,7 @@ async function refresh() {
   if (!win) $("checkinStatus").textContent = "Open a check-in window when everyone is seated. It stays open until you end it.";
   else if (win.channel === "qr") $("checkinStatus").textContent = "🔲 QR check-in is open (code changes every 15 s).";
   syncBroadcast(win);
-  renderSheet(); renderPolls(); renderForum(); renderMaterials();
+  renderSheet(); renderPolls(); renderForum(); renderMaterials(); renderStart();
 }
 // ---------- assignments ----------
 const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -675,8 +822,28 @@ $("savePublicBtn").onclick = async () => {
   $("publicMsg").textContent = r.ok ? (r.public_url ? `Saved — QR codes now point to ${r.public_url}` : "Cleared.") : "⚠ " + r.error;
   if (r.ok) { publicUrl = r.public_url; $("publicUrl").value = r.public_url; }
 };
+$("passBtn").onclick = async () => {
+  const r = await api("/api/l/account/password", { old: $("oldPass").value, new: $("newPass").value });
+  $("passMsg").className = "small " + (r.ok ? "ok" : "bad");
+  $("passMsg").textContent = r.ok ? "Password changed. Other browsers were signed out." : r.error;
+  if (r.ok) $("oldPass").value = $("newPass").value = "";
+};
+$("delCourseBtn").onclick = async () => {
+  if (!courseId) return;
+  const name = $("courseSel").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "");
+  if (prompt(`This deletes the course with its attendance, polls, forum and homework. Type its name to confirm: ${name}`)?.trim() !== name.trim()) return;
+  const r = await api(`/api/l/courses/${courseId}/delete`, {});
+  if (!r.ok) return alert(r.error);
+  stopBroadcast(); lectureId = null; $("settingsModal").classList.add("hidden"); toast("Course deleted"); await loadCourses(); refresh();
+};
+$("delAccountBtn").onclick = async () => {
+  if (!$("oldPass").value) { $("passMsg").className = "small bad"; $("passMsg").textContent = "Type your current password above, then press Delete again."; $("oldPass").focus(); return; }
+  if (!confirm("Delete your account with all its courses, attendance and homework? This can't be undone.")) return;
+  const r = await api("/api/l/account/delete", { password: $("oldPass").value });
+  if (r.ok) location.href = "/"; else { $("passMsg").className = "small bad"; $("passMsg").textContent = r.error; }
+};
 loadPublicUrl();
-loadCourses();
+loadCourses().then(refresh);
 setInterval(() => { if (lectureId && $("settingsModal").classList.contains("hidden")) refresh(); }, 2500);
 </script>
 {% endif %}

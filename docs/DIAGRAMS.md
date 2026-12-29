@@ -53,16 +53,10 @@ classDiagram
         <<interface>>
         +load() list~Student~
     }
-    class TableRosterSource {
-        -header: list
-        -rows: list
-        +load() list~Student~
-    }
-    class CsvRosterSource
-    class XlsxRosterSource
-    RosterSource <|.. TableRosterSource
-    TableRosterSource <|-- CsvRosterSource
-    TableRosterSource <|-- XlsxRosterSource
+    class FileRosterSource
+    class PastedRosterSource
+    RosterSource <|.. FileRosterSource
+    RosterSource <|.. PastedRosterSource
 
     class Student {
         <<dataclass>>

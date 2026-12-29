@@ -3,7 +3,7 @@
 Assignment To-Do #6: *"Define the main use cases (client stories)."*
 Each use case lists the actor, a user story, the main flow and its alternatives, and the SRS requirements it covers ([SRS](SRS.md)).
 
-**Actors:** **Lecturer** (one, logged in with a PIN, on a laptop and projector) · **Student** (own smartphone, browser only) · **AI provider** (external: Claude, Gemini or OpenAI).
+**Actors:** **Lecturer** (signed in to their own account, on a laptop and projector) · **Student** (own smartphone, browser only) · **AI provider** (external: Claude, Gemini or OpenAI).
 
 ```mermaid
 flowchart LR
@@ -54,7 +54,7 @@ flowchart LR
 
 ## UC-3 Register a phone
 **Story:** *As a student, I want to identify myself once, so that I never type anything again.*
-1. The student opens the app, for example by scanning the projector's *Join QR*.
+1. The student scans the projector's *Join QR*, or types the class code on the home page.
 2. The student starts typing their name and picks it from the list, then confirms.
 3. The server links the name to this phone (HttpOnly cookie).
 

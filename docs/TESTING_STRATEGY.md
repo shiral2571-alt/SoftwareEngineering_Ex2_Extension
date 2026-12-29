@@ -13,7 +13,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | Level | What | How | Where |
 |---|---|---|---|
 | **Unit** | One service class with its rules | `pytest`; an in-memory SQLite database (`:memory:`); an injected **FakeClock** for anything time-based | `tests/test_services.py` (38 tests) |
-| **Integration (API)** | A full flow through HTTP, the same calls the phone and dashboard make | Flask `test_client()`, a temporary database file, a fake LLM | `tests/test_routes.py` (16 tests) |
+| **Integration (API)** | A full flow through HTTP, the same calls the phone and dashboard make | Flask `test_client()`, a temporary database file, a fake LLM | `tests/test_routes.py`, `tests/test_accounts.py` |
 | **Manual, in real life** | Sound between devices, phone browsers, mic permission, QR scan, the large hall, real AI output | Checklists with recorded results | [TOOLS_REPORT.md](TOOLS_REPORT.md), [CONCEPT.md §8](CONCEPT.md) |
 | **Demo rehearsal** | The whole 10-minute script with 3–5 phones | The README demo script | Before the class demo |
 
@@ -26,7 +26,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ## 3. Coverage per class
 | Class (component) | What is tested | Tests | SRS / edge cases |
 |---|---|---|---|
-| `CsvRosterSource`, `XlsxRosterSource`, `TableRosterSource` (C6) | Names only; first + last name; Hebrew headers; optional ID; BOM; a missing name column and duplicates are rejected; stable keys on re-import | `test_names_only_csv_gets_stable_keys`, `test_csv_first_last_and_optional_id`, `test_xlsx_roster`, `test_roster_rejects_missing_name_column_and_duplicates` | FR-2.2, FR-2.3, E12 |
+| `FileRosterSource`, `PastedRosterSource` (C6) | Names only; first + last name; Hebrew headers; IDs ignored; BOM; a missing name column and duplicates are rejected; stable keys on re-import | `test_names_only_csv_gets_stable_keys`, `test_csv_first_last_and_ids_are_ignored`, `test_xlsx_roster`, `test_roster_rejects_missing_name_column_and_duplicates` | FR-2.2, FR-2.3, E12 |
 | `CourseService`, `CourseRoster` (C6) | Separate rosters per course; one person in two courses; name lookup ignores case and spaces | `test_courses_have_separate_rosters`, `test_first_phone_owns_the_name` | FR-2.1 |
 | `DeviceRegistry` (C7) | The first phone owns a name; the same phone again is fine; another phone is refused; reset frees the name; switching names releases the old one | `test_first_phone_owns_the_name`, `test_switching_name_releases_the_old_one`, `test_second_phone_cannot_take_a_registered_name`, `test_phone_cannot_switch_student_after_check_in` | FR-4.1, 4.2, 4.9, E4, E5, E6 |
 | `LectureService` (C8) | Draft → Open → Closed → Reopen; illegal transitions raise errors; drafts are hidden from students; closing ends check-in | `test_lecture_lifecycle_and_reopen`, `test_students_never_see_drafts`, `test_closing_ends_the_checkin_window`, `test_drafts_are_hidden_from_students`, `test_lifecycle_errors_are_reported` | FR-3.1–3.4, E9 |
@@ -39,7 +39,9 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | `AssignmentService`, `review_submission` (C16) | The assignment needs its text; resubmitting replaces the work and shows the latest date; late flag after the deadline; at most 5 peers, most recent first, never the student's own; the prompt gets the assignment, the work and the peers, and demands Hebrew, no revealing and no grade; offline note; the lecturer sees names; students are limited to their courses | `test_assignment_submit_resubmit_and_deadline`, `test_peers_are_limited_and_exclude_the_student`, `test_student_review_sees_assignment_and_peers_without_names`, `test_student_submits_homework_and_lecturer_sees_it` | FR-7.16–7.21 |
 | `textfiles` (C17) | Word read by paragraphs (Hebrew); text and code; unsupported and broken files rejected | `test_extract_text_from_word_text_and_code` | FR-7.17 |
 | `ExcelExporter` (C14) | Sheet names; drafts excluded; Present and Late in the overview; a valid xlsx download | `test_excel_export`, `test_excel_download` | FR-4.11 |
-| Web API (C5) | The lecturer PIN is required; wrong PIN refused | `test_lecturer_api_requires_pin` | FR-1.1, NFR-6 |
+| `name_finder` (C6b) | Lists as they really look: a title above the table, last name first, totals, no titles, hidden sheets, four encodings; damaged files explained; **ID numbers never reach the database** | `tests/test_name_finder.py` | FR-2.2, D-3, D-31 |
+| Ownership (C5, C19) | **Every lecturer address in the app's own list**, tried by a visitor (401) and by another lecturer (404), and nothing in the database changed; the same for students of another lecturer; the same name at two lecturers is two students | `test_every_lecturer_address_is_closed_to_others`, `test_lists_and_student_actions_are_separate_too`, `test_the_same_name_at_two_lecturers_is_two_students` | FR-1.2, D-29 |
+| `AccountService` (C19) | Sign-up problems explained; password change signs out other browsers; guessing limited per account; deleting leaves nothing behind; courses from before accounts are taken over with the server PIN | the rest of `tests/test_accounts.py` | FR-1.1, 1.3, 1.4 |
 | `AppSettings` (C5) | The phone address is saved as an https origin only; http is rejected; it can be cleared; lecturer only | `test_public_address_for_qr_codes` | FR-4.6a, D-21 |
 
 ## 4. What is not automated, and how it is covered
@@ -57,7 +59,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ```bash
 py -m pytest -q
 ```
-The expected result is **71 passed** in under 10 seconds (54 from Ex2 and 17 for the course project). No network, API key or browser is needed.
+The expected result is **114 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

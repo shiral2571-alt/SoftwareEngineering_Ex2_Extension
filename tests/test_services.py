@@ -7,6 +7,7 @@ import io
 import pytest
 
 from app import db as dbmod
+from app.accounts import AccountService
 from app.ai_tools import extractive_summary, parse_transcript, speaking_stats, student_summary, teaching_feedback
 from app.attendance import TOKEN_ALPHABET, TOKEN_LENGTH, TOKEN_TTL, AttendanceService
 from app.export import ExcelExporter
@@ -15,10 +16,16 @@ from app.identity import DeviceRegistry
 from app.lectures import LectureService, LectureStateError, MaterialService
 from app.llm import ClaudeClient, LLMSettings, OfflineClient
 from app.polls import PollService, Question, parse_poll_file, template_csv
-from app.roster import CourseRoster, CourseService, CsvRosterSource, Student, key_for_name, roster_source_for
+from app.roster import CourseRoster, CourseService, FileRosterSource, key_for_name, student_key
 
 ROSTER_CSV = "name\nNoa Levi\nDaniel Cohen\n"  # like the real list: names only
-NOA, DAN = key_for_name("Noa Levi"), key_for_name("Daniel Cohen")
+ME = 1  # the lecturer
+KEY = lambda name: student_key(ME, key_for_name(name))
+NOA, DAN = KEY("Noa Levi"), KEY("Daniel Cohen")
+
+
+def csv_list(text):
+    return FileRosterSource(text.encode())
 
 
 class FakeClock:
@@ -38,8 +45,9 @@ def env():
     clock = FakeClock()
     roster = CourseRoster(conn)
     courses = CourseService(conn, clock)
-    cid = courses.create("SE")
-    roster.import_into(cid, CsvRosterSource(ROSTER_CSV))
+    assert AccountService(conn, clock).sign_up("Me", "me@test.example", "long enough") == ME
+    cid = courses.create(ME, "SE")
+    roster.import_into(cid, csv_list(ROSTER_CSV))
     lectures = LectureService(conn, clock)
     return dict(conn=conn, clock=clock, cid=cid, roster=roster, courses=courses, lectures=lectures,
                 devices=DeviceRegistry(conn, roster, clock), att=AttendanceService(conn, clock),
@@ -54,14 +62,14 @@ def open_lecture(env, title="L1"):
 
 # ---------------- FR-2: roster ----------------
 def test_names_only_csv_gets_stable_keys():
-    students = CsvRosterSource("﻿Name\nNoa  Levi\n\n").load()
+    students = csv_list("﻿Name\nNoa  Levi\n\n").load()
     assert [s.name for s in students] == ["Noa Levi"]
     assert students[0].student_id == key_for_name("noa levi")  # FR-2.3: same key on re-import
 
 
-def test_csv_first_last_and_optional_id():
-    assert CsvRosterSource("First Name,Last Name\nNoa,Levi\n").load()[0].name == "Noa Levi"
-    assert CsvRosterSource("ID,Full Name\n1234,A B\n").load() == [Student("1234", "A B")]
+def test_csv_first_last_and_ids_are_ignored():
+    assert csv_list("First Name,Last Name\nNoa,Levi\n").load()[0].name == "Noa Levi"
+    assert csv_list("ID,Full Name\n1234,A B\n").load()[0].student_id == key_for_name("A B")
 
 
 def test_xlsx_roster():
@@ -71,33 +79,33 @@ def test_xlsx_roster():
     wb.active.append(["נועה", "לוי"])
     buf = io.BytesIO()
     wb.save(buf)
-    assert roster_source_for("list.xlsx", buf.getvalue()).load()[0].name == "נועה לוי"
+    assert FileRosterSource(buf.getvalue()).load()[0].name == "נועה לוי"
 
 
 def test_roster_rejects_missing_name_column_and_duplicates():
     with pytest.raises(ValueError):
-        CsvRosterSource("id,email\n1,a@b.c\n").load()
+        csv_list("id,email\n1,a@b.c\n").load()
     with pytest.raises(ValueError):
-        CsvRosterSource("name\nNoa Levi\nnoa levi\n").load()
+        csv_list("name\nNoa Levi\nnoa levi\n").load()
 
 
 def test_courses_have_separate_rosters(env):
-    other = env["courses"].create("Algorithms")
-    env["roster"].import_into(other, CsvRosterSource("name\nNoa Levi\nItai Golan\n"))
+    other = env["courses"].create(ME, "Algorithms")
+    env["roster"].import_into(other, csv_list("name\nNoa Levi\nItai Golan\n"))
     assert [s.name for s in env["roster"].students_of(other)] == ["Itai Golan", "Noa Levi"]
     assert env["roster"].courses_of(NOA) == [env["cid"], other]  # same person in two courses
-    assert not env["roster"].is_enrolled(env["cid"], key_for_name("Itai Golan"))
+    assert not env["roster"].is_enrolled(env["cid"], KEY("Itai Golan"))
 
 
 # ---------------- FR-4.1/4.2: identity ----------------
 def test_first_phone_owns_the_name(env):
-    d, noa = env["devices"], env["roster"].find_by_name("  noa   LEVI ")
+    d, noa = env["devices"], env["roster"].find_by_name(env["cid"], "  noa   LEVI ")
     first = d.claim(noa)
-    assert first.ok and d.student_for(first.device_token) == noa
+    assert first.ok and d.student_for(first.device_token, ME) == noa
     assert d.claim(noa, first.device_token).device_token == first.device_token
     assert not d.claim(noa, "other-phone").ok
     d.reset(noa.student_id)
-    assert d.student_for(first.device_token) is None and d.claim(noa, "real-noa-phone").ok
+    assert d.student_for(first.device_token, ME) is None and d.claim(noa, "real-noa-phone").ok
 
 
 def test_switching_name_releases_the_old_one(env):
@@ -178,11 +186,11 @@ def test_token_after_the_lecturer_ended_checkin_is_rejected(env):
 
 
 def test_student_from_another_course_cannot_check_in(env):
-    other = env["courses"].create("Other")
-    env["roster"].import_into(other, CsvRosterSource("name\nItai Golan\n"))
+    other = env["courses"].create(ME, "Other")
+    env["roster"].import_into(other, csv_list("name\nItai Golan\n"))
     att, lid = env["att"], open_lecture(env)
     att.open_window(lid, "sound")
-    assert not att.heard(key_for_name("Itai Golan"), att.issue_token(lid)).ok
+    assert not att.heard(KEY("Itai Golan"), att.issue_token(lid)).ok
 
 
 def test_unknown_token_and_lowercase(env):
@@ -292,7 +300,7 @@ def test_forum_reply_upvote_order_and_delete(env):
 
 # ---------------- FR-7: AI settings ----------------
 def test_api_key_is_never_returned(env):
-    s = LLMSettings(env["conn"])
+    s = LLMSettings(env["conn"], ME)
     assert isinstance(s.client(), OfflineClient)
     s.save("anthropic", "claude-haiku-5-5", "sk-ant-secret-1234567890")
     view = s.public_view()
@@ -429,10 +437,10 @@ def test_assignment_submit_resubmit_and_deadline(env):
 def test_peers_are_limited_and_exclude_the_student(env):
     hw = AssignmentService(env["conn"], env["clock"])
     aid = hw.create(env["cid"], "HW", "Task")
-    env["roster"].import_into(env["cid"], CsvRosterSource("name\n" + "\n".join(f"S{i}" for i in range(8))))
+    env["roster"].import_into(env["cid"], csv_list("name\n" + "\n".join(f"S{i}" for i in range(8))))
     for i in range(8):
         env["clock"].advance(1)
-        hw.submit(aid, key_for_name(f"S{i}"), "f.txt", f"work {i}")
+        hw.submit(aid, KEY(f"S{i}"), "f.txt", f"work {i}")
     hw.submit(aid, NOA, "noa.txt", "mine")
     peers = hw.peers(aid, NOA)
     assert len(peers) == PEER_LIMIT == 5 and "mine" not in peers and peers[0] == "work 7"  # most recent first

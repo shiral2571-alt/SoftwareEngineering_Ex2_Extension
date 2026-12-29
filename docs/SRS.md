@@ -13,7 +13,7 @@
 This document specifies what the system must do and why. Every design decision agreed by the team is recorded here, and each requirement has a priority. Design documents (components, class and sequence diagrams) and the testing strategy are derived from this document.
 
 ### 1.2 Scope
-A web application for **one lecturer** and the **students** of their courses. Students use it on their smartphones, in the browser, with no installation. The lecturer uses it on the classroom laptop and projector.
+A web application for **lecturers** and the **students** of their courses. Each lecturer has an account and sees only their own courses (D-29). Students use it on their smartphones, in the browser, with no installation. The lecturer uses it on the classroom laptop and projector.
 
 | # | Assignment feature | Covered by |
 |---|---|---|
@@ -106,14 +106,17 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 ### 4.1 Lecturer access
 | ID | Requirement | Priority | Demo |
 |---|---|---|---|
-| FR-1.1 | A single lecturer logs in with a PIN | Must | ✅ |
-| FR-1.2 | Multiple lecturers with personal accounts | Won't | — |
+| FR-1.1 | A lecturer signs up and signs in with an email and a password (until the project: one shared PIN) | Must | ✅ |
+| FR-1.2 | Several lecturers use one server; none can see or change another's courses, students, AI key or phone address | Must (was Won't) | ✅ |
+| FR-1.3 | Students join with a class code, inside the Join QR. Names are shown only to someone who has the code | Must | ✅ |
+| FR-1.4 | A lecturer can change the password, and delete a course or the whole account with its data | Should | ✅ |
+| FR-1.5 | A new lecturer gets from the home page to a first check-in without instructions: upload a list, then four guided steps | Should | ✅ |
 
 ### 4.2 Courses and roster
 | ID | Requirement | Priority | Demo |
 |---|---|---|---|
 | FR-2.1 | The lecturer creates courses; each course has its own roster and lectures | Must | ✅ |
-| FR-2.2 | Roster import from CSV or xlsx: a *name* column, or *first name* + *last name*. Hebrew headers are accepted. No ID numbers are needed | Must | ✅ |
+| FR-2.2 | Roster import from CSV or xlsx as the file is: the names are found under Hebrew or English titles, anywhere in the sheet, or without titles. The lecturer checks them before they are saved. ID numbers in the file are ignored | Must | ✅ |
 | FR-2.3 | Re-importing the same list keeps past attendance (stable internal key per name) | Must | ✅ |
 
 ### 4.3 Lectures
@@ -270,7 +273,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-9 | 2026-11-16 | Feature 4 = **teaching feedback for the lecturer**. A student summary is only Could | The lecturer described this tool in class as helping lecturers improve their teaching |
 | D-10 | 2026-11-16 | Recording **upload only**, no Zoom URL | Zoom recordings require login, and the assignment says no Zoom integration is needed (CON-1) |
 | D-11 | 2026-11-16 | AI provider is selectable: Claude, Gemini or OpenAI, behind an `LLMClient` interface | Different lecturers use different providers (Strategy pattern) |
-| D-12 | 2026-11-16 | A single lecturer with a PIN | Enough for the demo; multiple accounts are Won't |
+| D-12 | 2026-11-16 | A single lecturer with a PIN | Enough for the demo; multiple accounts are Won't. **Replaced by D-29** |
 | D-13 | 2026-11-13 | Live updates by short polling every 2–3 s instead of WebSockets | Simpler and works through the HTTPS tunnel |
 | D-14 | 2026-11-16 | The check-in window has **no automatic stop**; the lecturer ends it | The lecturer knows when everyone is seated; KISS |
 | D-15 | 2026-11-16 | 2–3 well-known models per provider, from cheap/fast (free tier where available) to the strongest, plus a custom-ID field | Lecturers differ in budget; model names change often, so the list must be easy to update |
@@ -283,8 +286,11 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-23 | 2026-11-23 | An **optional deadline**. Late submissions are accepted and flagged, not blocked. Resubmitting replaces the work and shows the latest date; versions are future work | KISS. The lecturer decides what "late" means for grading |
 | D-25 | 2026-12-29 | **One database connection per thread**, and waitress instead of Flask's development server | The load test showed that threads sharing one SQLite connection got each other's results: 25 of 40 simulated students were marked present. SQLite stays: 200 phones work without a database server (KISS) |
 | D-26 | 2026-12-29 | **Automatic schema upgrades**, with a backup, in one transaction | An old file broke opening a lecture on a teammate's laptop. ID numbers found in a first-version file are replaced by name keys (D-3) |
-| D-27 | 2026-12-29 | **PIN guessing is limited** (5 wrong PINs, then a minute's wait for everyone); a cloud server refuses to start with a PIN shorter than 8 characters | A public address can be found by anyone. The limit is shared because addresses can be faked; a student could therefore delay a login, but not log out a lecturer who is already in |
+| D-27 | 2026-12-29 | **PIN guessing is limited** (5 wrong PINs, then a minute's wait for everyone); since D-29 the same limit applies to each account's password | A public address can be found by anyone. The limit is shared because addresses can be faked; a student could therefore delay a login, but not log out a lecturer who is already in |
 | D-28 | 2026-12-29 | Recordings are transcribed by the chosen provider (Gemini, OpenAI) **in a background job**, and deleted right after | Takes minutes, longer than a web request may last. Class recordings are personal data, so they are kept only as long as needed |
+| D-29 | 2026-12-29 | **Lecturer accounts, and ownership checked in one place.** Every course belongs to a lecturer; one check before every lecturer address finds the owner of the course, lecture, poll... in it. Students are separate per lecturer, even with the same name | A product serves more than one lecturer. Checking in each function is easy to forget once. Sharing students by name would let anyone add a real student's name to a new course, free it, and enter as that student. The old list of names was also open to anyone who had the address |
+| D-30 | 2026-12-29 | **No emails are sent.** The email is only a sign-in name, and whoever runs the server resets a forgotten password (`tools/reset_password.py`) | Sending mail needs another service. The price: addresses are not verified, and there is no self-service reset |
+| D-31 | 2026-12-29 | **The app finds the names in the lecturer's own file by rules, and shows them before saving.** No AI | A lecturer should not have to prepare a file. Rules are free, work offline and send no student data anywhere. A guess can be wrong, so a person confirms. Until now an ID column was used as the student's key; it is now ignored, as D-3 promised |
 | D-24 | 2026-11-23 | The lecturer's batch review tool (upload all files at once, similarity table) was **removed** | The assignments flow (§4.7.4) covers feature 5 for both students and lecturers: every submission and its review is kept, and the lecturer sees them all. Two tools for the same job confused users. A numeric similarity table was not wanted (D-22) |
 | D-16 | 2026-11-17 | Students can **get ready before** the lecturer starts the sound (FR-4.4a), with a 2-minute limit | Real-phone test: the *Check in* button appeared only after the sound had started, so the first broadcast was missed and the flow felt clumsy. Listening early fixes this, and the time limit keeps the privacy promise (NFR-4) |
 
@@ -293,10 +299,10 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 ## 8. MoSCoW summary
 | Priority | Requirements |
 |---|---|
-| **Must** | FR-1.1 · FR-2.1–2.3 · FR-3.1–3.4 · FR-4.1–4.12 · FR-5.1–5.3, 5.5, 5.7, 5.8 · FR-6.1–6.4 · FR-7.1, 7.1a, 7.2–7.6, 7.16–7.21 |
-| **Should** | FR-3.5 · FR-5.4, 5.6 · FR-6.5 · FR-7.7, 7.12 |
+| **Must** | FR-1.1–1.3 · FR-2.1–2.3 · FR-3.1–3.4 · FR-4.1–4.12 · FR-5.1–5.3, 5.5, 5.7, 5.8 · FR-6.1–6.4 · FR-7.1, 7.1a, 7.2–7.6, 7.16–7.21 |
+| **Should** | FR-1.4, 1.5 · FR-3.5 · FR-5.4, 5.6 · FR-6.5 · FR-7.7, 7.12 |
 | **Could** | FR-7.1b, 7.8, 7.9, 7.10 |
-| **Won't (now)** | FR-1.2 multiple lecturers · FR-4.13 photo count · FR-4.14 pulses / check-out / continuous listening · FR-7.11 Zoom URL · Moodle integration · FR-7.22 submission versions |
+| **Won't (now)** | FR-4.13 photo count · FR-4.14 pulses / check-out / continuous listening · FR-7.11 Zoom URL · Moodle integration · FR-7.22 submission versions |
 
 **If time runs short,** these Must items move down to Should first, in this order: FR-7.1 with three providers (keep one), then FR-6.5 and FR-6.3 forum replies.
 

@@ -153,18 +153,18 @@ CLIENTS = {c.provider: c for c in (ClaudeClient, GeminiClient, OpenAIClient)}
 
 
 class LLMSettings:
-    """Provider, model and key, stored in the server's database (never in the browser)."""
+    """One lecturer's provider, model and key, stored in the server's database (never in the browser)."""
 
-    def __init__(self, db: sqlite3.Connection):
-        self.db = db
+    def __init__(self, db: sqlite3.Connection, lecturer_id: int):
+        self.db, self.prefix = db, f"lecturer/{lecturer_id}/"
 
     def _get(self, key: str) -> str:
-        r = self.db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        r = self.db.execute("SELECT value FROM settings WHERE key = ?", (self.prefix + key,)).fetchone()
         return r["value"] if r else ""
 
     def _put(self, key: str, value: str) -> None:
         self.db.execute("INSERT INTO settings(key, value) VALUES (?, ?) "
-                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (self.prefix + key, value))
 
     def save(self, provider: str, model: str, api_key: str | None) -> None:
         """`api_key=None` keeps the stored key (the form never receives it back, only a mask)."""

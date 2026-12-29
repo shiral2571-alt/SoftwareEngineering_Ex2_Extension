@@ -37,12 +37,12 @@ def old_version(target: Path) -> Path:
 def check_in_together(port: int, phones: int, run: int) -> dict:
     """One class on one server. Returns the reply time of every phone and who the server marked present."""
     names = [f"Student {run}-{i:03d}" for i in range(phones)]
-    teacher, lid = open_class(port, [], names)
+    teacher, lid, code = open_class(port, [], names)
     clients, spread = [Client(port, []) for _ in names], 1.5 / phones
 
     def register(i):
         time.sleep(i * spread)  # the class scans the Join QR during a second and a half
-        clients[i].call("POST", "/api/register", {"name": names[i]})
+        clients[i].call("POST", "/api/register", {"name": names[i], "class": code})
     together([lambda i=i: register(i) for i in range(phones)])
 
     token, gate, replies = play_sound(teacher, lid), threading.Barrier(phones), [0.0] * phones

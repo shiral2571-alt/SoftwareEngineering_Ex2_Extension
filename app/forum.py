@@ -32,6 +32,10 @@ class ForumService:
     def delete_reply(self, reply_id: int) -> None:
         self.db.execute("DELETE FROM replies WHERE id = ?", (reply_id,))
 
+    def lecture_of_post(self, post_id: int) -> int | None:
+        r = self.db.execute("SELECT lecture_id FROM posts WHERE id = ?", (post_id,)).fetchone()
+        return r[0] if r else None
+
     def toggle_upvote(self, post_id: int, student_id: str) -> bool:
         """Returns True if the student now upvotes the post."""
         cur = self.db.execute("DELETE FROM upvotes WHERE post_id = ? AND student_id = ?", (post_id, student_id))

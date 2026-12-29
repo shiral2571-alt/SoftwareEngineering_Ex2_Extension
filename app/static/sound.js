@@ -2,7 +2,10 @@
 // One ggwave instance per page: two instances crashed the WASM module in the spike.
 const Sound = (() => {
   let ggwave = null, instance = null, ctx = null;
-  const ready = ggwave_factory().then(m => { ggwave = m; });
+  // Without the library (blocked network, or a page that needs no sound) the rest of the page must still work.
+  const ready = (typeof ggwave_factory === "function" ? ggwave_factory()
+    : Promise.reject(new Error("The sound engine did not load"))).then(m => { ggwave = m; });
+  ready.catch(() => {});
 
   function ensureAudio() {
     if (!ggwave) throw new Error("Sound engine is still loading — try again in a second");

@@ -61,6 +61,12 @@ class AttendanceService:
                         (token, window["id"], self.clock() + TOKEN_TTL[window["channel"]]))
         return token
 
+    def course_of_token(self, token: str) -> int | None:
+        r = self.db.execute("SELECT l.course_id FROM tokens t JOIN checkin_windows w ON w.id = t.window_id "
+                            "JOIN lectures l ON l.id = w.lecture_id WHERE t.token = ?",
+                            ((token or "").strip().upper(),)).fetchone()
+        return r[0] if r else None
+
     def heard(self, student_id: str, token: str) -> HeardResult:
         """A phone reports a token it heard (or scanned). The server is the judge."""
         token = (token or "").strip().upper()

@@ -4,6 +4,7 @@ The course list has names only (no ID numbers), so identity works like a seat la
 the first phone that picks a name owns it. The server issues a random device token, kept in an HttpOnly
 cookie, so the phone never has to choose again. If someone else already took your name, the lecturer
 sees it immediately (you complain) and resets it with one click.
+A phone can hold one name per lecturer, so a student with two lecturers uses the same phone in both classes.
 """
 import secrets
 import sqlite3
@@ -30,7 +31,8 @@ class DeviceRegistry:
         - The name is free → issue a new device token.
         - This phone already owns the name → keep its token (re-opening the page is harmless).
         - Another phone owns the name → refuse; only the lecturer can reset it.
-        A phone that switches to a different name releases its old name, so nobody stays locked out.
+        A phone that switches to a different name of the same lecturer releases its old name, so nobody stays
+        locked out.
         """
         owner = self.db.execute("SELECT device_token FROM devices WHERE student_id = ?",
                                 (student.student_id,)).fetchone()
@@ -38,13 +40,19 @@ class DeviceRegistry:
             if owner["device_token"] == current_device:
                 return ClaimResult(True, current_device)
             return ClaimResult(False, error=self._taken(student))
-        token = secrets.token_urlsafe(24)
+        # The phone may already be in another lecturer's class: then it keeps its token. A made-up token is never used.
+        known = current_device and self.db.execute("SELECT 1 FROM devices WHERE device_token = ?",
+                                                   (current_device,)).fetchone()
+        token = current_device if known else secrets.token_urlsafe(24)
         try:
             with self.db.transaction():
-                if current_device:
-                    self.db.execute("DELETE FROM devices WHERE device_token = ?", (current_device,))
-                self.db.execute("INSERT INTO devices(device_token, student_id, created_at) VALUES (?, ?, ?)",
-                                (token, student.student_id, self.clock()))
+                if known:
+                    self.db.execute("DELETE FROM devices WHERE device_token = ? AND lecturer_id = "
+                                    "(SELECT lecturer_id FROM students WHERE student_id = ?)",
+                                    (current_device, student.student_id))
+                self.db.execute("INSERT INTO devices(device_token, lecturer_id, student_id, created_at) "
+                                "SELECT ?, lecturer_id, student_id, ? FROM students WHERE student_id = ?",
+                                (token, self.clock(), student.student_id))
         except sqlite3.IntegrityError:  # two phones picked this name at the same moment; the other one was first
             return ClaimResult(False, error=self._taken(student))
         return ClaimResult(True, token)
@@ -53,11 +61,28 @@ class DeviceRegistry:
     def _taken(student: Student) -> str:
         return f"“{student.name}” is already registered on another phone. Ask the lecturer to reset it."
 
-    def student_for(self, device_token: str | None) -> Student | None:
+    def students_on(self, device_token: str | None) -> list[Student]:
+        """Who this phone is: one student per lecturer whose class it joined."""
         if not device_token:
-            return None
-        r = self.db.execute("SELECT student_id FROM devices WHERE device_token = ?", (device_token,)).fetchone()
-        return self.roster.get(r["student_id"]) if r else None
+            return []
+        return [Student(r["student_id"], r["name"]) for r in self.db.execute(
+            "SELECT s.student_id, s.name FROM devices d JOIN students s ON s.student_id = d.student_id "
+            "WHERE d.device_token = ? ORDER BY d.created_at", (device_token,))]
+
+    def student_for(self, device_token: str | None, lecturer_id: int) -> Student | None:
+        """Who this phone is in this lecturer's classes."""
+        r = self.db.execute(
+            "SELECT s.student_id, s.name FROM devices d JOIN students s ON s.student_id = d.student_id "
+            "WHERE d.device_token = ? AND d.lecturer_id = ?", (device_token or "", lecturer_id)).fetchone()
+        return Student(r["student_id"], r["name"]) if r else None
+
+    def student_in(self, device_token: str | None, course_id: int) -> Student | None:
+        """Who this phone is in this course; None if it did not join, or is not on the course list."""
+        r = self.db.execute(
+            "SELECT s.student_id, s.name FROM devices d JOIN students s ON s.student_id = d.student_id "
+            "JOIN enrollments e ON e.student_id = d.student_id AND e.course_id = ? "
+            "WHERE d.device_token = ?", (course_id, device_token or "")).fetchone()
+        return Student(r["student_id"], r["name"]) if r else None
 
     def is_registered(self, student_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM devices WHERE student_id = ?", (student_id,)).fetchone() is not None

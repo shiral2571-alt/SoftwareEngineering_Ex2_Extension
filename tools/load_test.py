@@ -23,7 +23,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-PIN = "4242"
+PIN = "4242"  # the login of versions before accounts
+ACCOUNT = {"name": "Load Test", "email": "load@test.example", "password": "load-test-only"}
 REFRESH_S = 3.0  # the refresh interval in student.html
 
 
@@ -99,17 +100,29 @@ def running_server(app_dir: Path):
             server.wait(10)
 
 
-def open_class(port: int, log: list, names: list[str]) -> tuple[Client, int]:
-    """Log in as the lecturer, create a course with these students and open a lecture."""
+def sign_in(teacher: Client) -> None:
+    """Works with every version: accounts now, a PIN before them. Not counted in the results."""
+    log, teacher.log = teacher.log, []
+    status = teacher.call("POST", "/api/auth/login", ACCOUNT)[0]
+    if status == 404:
+        teacher.call("POST", "/lecturer/login", f"pin={PIN}".encode(), content_type="application/x-www-form-urlencoded")
+    elif status != 200:
+        teacher.call("POST", "/api/auth/signup", ACCOUNT)
+    teacher.log = log
+
+
+def open_class(port: int, log: list, names: list[str]) -> tuple[Client, int, str]:
+    """Sign in as the lecturer, create a course with these students and open a lecture. Returns the class code too."""
     teacher = Client(port, log)
-    teacher.call("POST", "/lecturer/login", f"pin={PIN}".encode(), content_type="application/x-www-form-urlencoded")
+    sign_in(teacher)
     cid = teacher.call("POST", "/api/l/courses", {"name": "Load test"})[1]["id"]
     csv = ("name\n" + "\n".join(names)).encode()
     part = b'--X\r\nContent-Disposition: form-data; name="file"; filename="r.csv"\r\n\r\n' + csv + b"\r\n--X--\r\n"
     teacher.call("POST", f"/api/l/courses/{cid}/roster", part, content_type="multipart/form-data; boundary=X")
     lid = teacher.call("POST", f"/api/l/courses/{cid}/lectures", {"title": "Load"})[1]["id"]
     teacher.call("POST", f"/api/l/lectures/{lid}/state", {"action": "open"})
-    return teacher, lid
+    course = next(c for c in teacher.call("GET", "/api/l/courses")[1] if c["id"] == cid)
+    return teacher, lid, course.get("join_code", "")
 
 
 def play_sound(teacher: Client, lid: int) -> str:
@@ -125,7 +138,7 @@ def run_class(phones: int, app_dir: Path, steady_s: float) -> dict:
 
 def _scenario(phones, port, steady_s, errors_path) -> dict:
     log, names = [], [f"Student {i:03d}" for i in range(phones)]
-    teacher, lid = open_class(port, log, names)
+    teacher, lid, code = open_class(port, log, names)
     question = {"text": "Q", "kind": "quiz", "options": ["a", "b", "c"], "correct": 1}
     pid = teacher.call("POST", f"/api/l/lectures/{lid}/polls", {"title": "P", "questions": [question]})[1]["id"]
     teacher.call("POST", f"/api/l/polls/{pid}", {"action": "launch"})
@@ -136,7 +149,7 @@ def _scenario(phones, port, steady_s, errors_path) -> dict:
     def register(c, name):
         time.sleep(random.random() * 3)
         c.call("GET", "/", phase="register")
-        c.call("POST", "/api/register", {"name": name}, "register")
+        c.call("POST", "/api/register", {"name": name, "class": code}, "register")
     together([lambda c=c, n=n: register(c, n) for c, n in zip(clients, names)])
 
     # 2. a quiet part of the lecture: phones and the dashboard only refresh

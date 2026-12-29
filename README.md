@@ -14,6 +14,8 @@ In Ex2 we built a demo that works. In the project we asked what stops a lecturer
 | **Check-ins were lost when a whole class checked in together:** with 40 simulated phones, only 25 students were marked present | Every request uses its own database connection; a production server instead of the development one | [Load test](docs/LOAD_TEST.md): 200 of 200 marked present, no failed requests |
 | **An old database file broke the app** (it happened on a teammate's laptop) | Files are upgraded automatically, after a backup | Tests with a real first-version file, and with an upgrade that fails in the middle |
 | **The address changed on every start,** and sometimes never went online | Can run on a cloud host with a fixed address; the laptop start script checks the address and replaces a dead one | [Deployment guide](docs/DEPLOY.md) |
+| **One shared PIN:** everyone who logged in saw every course, and the list of all students was open to anyone with the address | Accounts for lecturers, fully separate; a class code for students | [A test](tests/test_accounts.py) tries every lecturer address as another lecturer |
+| **A new user needed us next to them** | A home page, an upload that finds the names in any Excel list, and a guide to the first check-in | Walked through in a browser. **Not yet tried by a new lecturer** |
 | **Teaching feedback needed a transcript** pasted by hand | Upload the recording itself; it is transcribed and reviewed in the background | Tests with a fake AI. **Not yet tried with a real provider** |
 | **Tests ran only when we remembered** | GitHub runs them on every push, on Windows and Linux, with a simulated class of 40 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) |
 
@@ -59,8 +61,11 @@ Every requirement, priority (MoSCoW) and design decision is in **[docs/SRS.md](d
 py -m pip install -r requirements.txt
 py run.py
 ```
-The server prints the lecturer dashboard address (`http://localhost:5000/lecturer`) and a **lecturer PIN**. To use a fixed PIN, set `LECTURER_PIN` first.
-On the first run, a demo course with the fictional `data/sample_roster.csv` is created.
+Open `http://localhost:5000`, create a lecturer account and a first course. **Try it with sample names** fills in fictional students.
+
+**Courses from before accounts:** the server prints a PIN. Choose *Create an account*, open *This server already has courses*, and type the PIN to move them to your account.
+Forgot the password: `py tools/reset_password.py your@email`.
+
 A database file from an older version is upgraded automatically on the first start. The original is kept next to it as `teaching_tool.v<version>-<date>.bak`.
 
 Phones need HTTPS for the microphone, so open a tunnel in a second terminal:
@@ -81,7 +86,7 @@ The quick-tunnel address changes on every start, so the Join QR is always the wa
 A fixed address and no tunnel: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Demo script (10 min)
-1. **Course list:** import the class list (CSV/xlsx with a `name` column), or keep the sample course.
+1. **Home page → Create your first course:** sign up, upload an Excel list (or use the sample names).
 2. **Prepare:** create *Lecture 6* (it starts as **Draft**, so students can't see it). Add a poll, or import one from the template.
 3. **Open** the lecture and press **📱 Join QR**. Students scan it and pick their name, once per phone.
 4. **🔊 Start check-in (sound):** students tap **Check in**, and the sheet fills live. Press **■ End check-in**. Set a latecomer to **Late** by hand.
@@ -97,6 +102,8 @@ py -m pytest -q
 ```
 - `tests/test_services.py` tests each service class with a fake clock: lecture lifecycle, token expiry, check-in windows, polls, the forum, AI fallbacks and the export.
 - `tests/test_routes.py` runs the phone and lecturer flows through the HTTP API.
+- `tests/test_accounts.py`: two lecturers on one server never see or change each other's data; sign-up, passwords, deleting.
+- `tests/test_name_finder.py`: student lists as lecturers really have them.
 - `tests/test_product.py` covers the course project: many phones at once, database upgrades, login limits and recordings.
 - `py tools/load_test.py` simulates whole classes of phones ([results](docs/LOAD_TEST.md)).
 - `py tools/live_class.py` (or double-click `start_live_class.cmd`) shows the same class checking in to the Ex2 version and to this version, side by side. Both are real servers; the old one is taken from the git history.
@@ -104,8 +111,9 @@ py -m pytest -q
 ## Project layout
 ```
 app/
-  roster.py          RosterSource (interface) · Csv/XlsxRosterSource · CourseService · CourseRoster
-  identity.py        DeviceRegistry: one name ↔ one phone (HttpOnly cookie), lecturer reset
+  name_finder.py     finds the names in any Excel or CSV list
+  roster.py          RosterSource (interface) · File/PastedRosterSource · CourseService · CourseRoster
+  identity.py        DeviceRegistry: one name ↔ one phone per lecturer (HttpOnly cookie), lecturer reset
   lectures.py        LectureService (Draft → Open → Closed, reopen) · MaterialService
   attendance.py      AttendanceService: check-in windows, tokens, Present / Late / Absent
   polls.py           PollService · Question · xlsx/csv import + template
@@ -115,14 +123,16 @@ app/
   homework.py        AssignmentService · student review prompt (feature 5)
   recordings.py      recording → transcript → teaching feedback
   jobs.py            JobRunner: long tasks in the background
-  login.py           LoginGuard: limits PIN guessing
+  accounts.py        AccountService: sign-up, passwords, who owns what, deleting a course or an account
+  login.py           limits on guessing passwords and the server PIN
   db.py              Database: one connection per thread, backup before an upgrade
   migrations.py      the schema and the upgrade steps
   textfiles.py       Word / PDF / text / code → plain text
   export.py          ExcelExporter
   routes_*.py        Flask routes (thin; logic lives in the services)
   static/sound.js    ggwave broadcast / listen
-  templates/         student.html (phone) · lecturer.html (laptop / projector)
+  templates/         landing.html (home page) · student.html (phone) · lecturer.html (laptop / projector)
+tools/reset_password.py  a new password for a lecturer who forgot it
 tools/load_test.py   simulates a class of phones
 tools/live_class.py  live before-and-after screen for the presentation
 wsgi.py, Dockerfile  entry points for cloud hosts

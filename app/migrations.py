@@ -1,6 +1,7 @@
 """The database schema and the steps that upgrade files created by older versions of the app (D-26).
 
-To change the schema: edit SCHEMA, add 1 to SCHEMA_VERSION, and add a step to STEPS.
+To change the schema: add 1 to SCHEMA_VERSION and add a step to STEPS. SCHEMA below stays as it was in version 4:
+a new file is made from it and then goes through the same later steps as an old file, so both end up identical.
 
 | Version | What it was |
 |---|---|
@@ -8,6 +9,7 @@ To change the schema: edit SCHEMA, add 1 to SCHEMA_VERSION, and add a step to ST
 | 2 | Courses, lecture states, check-in windows, question sets, forum, materials |
 | 3 | Assignments and submissions |
 | 4 | Indexes |
+| 5 | Lecturer accounts: every course and student belongs to a lecturer; a class code per course |
 
 Versions 1-3 did not store a number, so they are recognised by their tables.
 """
@@ -15,9 +17,9 @@ import json
 import re
 import sqlite3
 
-from .roster import key_for_name
+from .roster import key_for_name, new_join_code, student_key
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS courses (
@@ -256,7 +258,60 @@ def _from_3(conn: sqlite3.Connection) -> None:
     _run(conn, INDEXES)
 
 
-STEPS = {1: _from_1, 2: _from_2, 3: _from_3}
+ACCOUNTS = """
+CREATE TABLE lecturers (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL,
+    email         TEXT UNIQUE,                 -- NULL = courses from before accounts, waiting for their owner
+    password_hash TEXT NOT NULL DEFAULT '',
+    session_key   TEXT NOT NULL DEFAULT '',    -- changes with the password, which signs out other browsers
+    created_at    REAL NOT NULL
+);
+CREATE TABLE new_courses (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    lecturer_id INTEGER NOT NULL REFERENCES lecturers(id),
+    name        TEXT NOT NULL,
+    join_code   TEXT NOT NULL UNIQUE,          -- in the Join QR: only who has it can see the names
+    created_at  REAL NOT NULL
+);
+CREATE TABLE new_students (
+    student_id  TEXT PRIMARY KEY,              -- lecturer + key of the name: lecturers never share a student
+    lecturer_id INTEGER NOT NULL REFERENCES lecturers(id),
+    name        TEXT NOT NULL
+);
+CREATE TABLE new_devices (
+    device_token TEXT NOT NULL,
+    lecturer_id  INTEGER NOT NULL REFERENCES lecturers(id),
+    student_id   TEXT NOT NULL UNIQUE REFERENCES students(student_id),  -- one name <-> one phone
+    created_at   REAL NOT NULL,
+    PRIMARY KEY (device_token, lecturer_id)    -- the same phone can join classes of several lecturers
+);
+"""
+
+
+def _from_4(conn: sqlite3.Connection) -> None:
+    """Everything that exists goes to one account without an email. The owner takes it over with the server PIN."""
+    _run(conn, ACCOUNTS)
+    owner = 1
+    if any(conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in ("courses", "students")):
+        conn.execute("INSERT INTO lecturers(id, name, created_at) VALUES (?, 'Courses from before accounts', 0)", (owner,))
+    for c in conn.execute("SELECT * FROM courses").fetchall():
+        conn.execute("INSERT INTO new_courses VALUES (?, ?, ?, ?, ?)",
+                     (c["id"], owner, c["name"], new_join_code(), c["created_at"]))
+    conn.execute("INSERT INTO new_students SELECT student_id, ?, name FROM students", (owner,))
+    conn.execute("INSERT INTO new_devices SELECT device_token, ?, student_id, created_at FROM devices", (owner,))
+    for table in ("courses", "students", "devices"):
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE new_{table} RENAME TO {table}")
+    for table in ("students", "devices", "enrollments", "attendance", "answers", "posts", "upvotes", "submissions"):
+        conn.execute(f"UPDATE {table} SET student_id = ? || student_id WHERE student_id IS NOT NULL",
+                     (student_key(owner, ""),))
+    for key in ("provider", "model", "api_key", "public_url"):  # these settings are now per lecturer
+        conn.execute("UPDATE settings SET key = ? WHERE key = ?", (f"lecturer/{owner}/{key}", key))
+    conn.execute("CREATE INDEX idx_courses_lecturer ON courses(lecturer_id)")
+
+
+STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
 
 
 def upgrade(conn: sqlite3.Connection) -> None:
@@ -268,9 +323,9 @@ def upgrade(conn: sqlite3.Connection) -> None:
         if version == 0:
             _run(conn, SCHEMA)
             _run(conn, INDEXES)
-        else:
-            for step in range(version, SCHEMA_VERSION):
-                STEPS[step](conn)
+            version = 4
+        for step in range(version, SCHEMA_VERSION):
+            STEPS[step](conn)
         broken = conn.execute("PRAGMA foreign_key_check").fetchall()
         if broken:
             raise RuntimeError(f"The upgrade would leave {len(broken)} broken links ({broken[0][0]})")

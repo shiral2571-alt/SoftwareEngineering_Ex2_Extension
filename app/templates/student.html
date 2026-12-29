@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Class App</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 <script src="https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js"></script>
 <script src="/static/sound.js"></script>
@@ -12,9 +13,20 @@
 <main>
   <h1>🎓 Class App</h1>
 
+  <!-- 0. No class yet: normally the Join QR brings the class code by itself -->
+  <section id="codeCard" class="card hidden">
+    <h2>Join your class</h2>
+    <p class="muted small">Scan the QR on the screen, or type the class code.</p>
+    <label for="codeIn">Class code</label>
+    <input id="codeIn" autocomplete="off" autocapitalize="characters" maxlength="12">
+    <p id="codeMsg" class="bad small" role="alert"></p>
+    <button class="primary big" id="codeBtn">Continue</button>
+  </section>
+
   <!-- 1. One-time registration: pick your name (no ID numbers, SRS D-3) -->
   <section id="registerCard" class="card hidden">
     <h2>Who are you?</h2>
+    <p id="regCourse" style="margin:0"></p>
     <p class="muted small">Only once on this phone. Your name stays linked to this phone — pick only your own.</p>
     <label for="name">Your name (start typing)</label>
     <input id="name" list="names" autocomplete="off">
@@ -29,6 +41,7 @@
     <div id="lecCards"></div>
     <h2 style="margin-top:16px">📝 Homework</h2>
     <div id="hwCards"></div>
+    <p class="muted small" style="margin-top:20px"><button class="link small" id="otherClass">Join another class</button> · <a href="/lecturer" style="color:inherit">I'm a lecturer</a></p>
   </section>
 
   <!-- 4. One assignment: submit and get an AI review (feature 5) -->
@@ -86,25 +99,37 @@ let lectureId = null, stopMic = null, sent = {};
 const STATUS = { present: ["✅ You're checked in", "ok"], late: ["🕒 Marked late", "warn"], absent: ["Not checked in", "muted"] };
 
 // ---------- registration ----------
+let classCode = (location.pathname.match(/^\/c\/([^/]+)/) || [])[1] || "";
+const only = card => ["codeCard", "registerCard", "homeView", "lecView", "hwView"].forEach(id => $(id).classList.toggle("hidden", id !== card));
 async function showRegister() {
-  $("registerCard").classList.remove("hidden");
-  const names = await api("/api/roster/names");
-  $("names").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
+  const c = classCode ? await api("/api/class/" + classCode) : { ok: false, error: "" };
+  if (!c.ok) { classCode = ""; $("codeMsg").textContent = c.error || ""; only("codeCard"); return; }
+  $("regCourse").textContent = c.course;
+  $("names").innerHTML = c.names.map(n => `<option value="${esc(n)}">`).join("");
+  only("registerCard");
 }
+$("codeBtn").onclick = () => {
+  const code = $("codeIn").value.trim();
+  if (code) location.href = "/c/" + encodeURIComponent(code);
+};
+$("codeIn").onkeydown = e => { if (e.key === "Enter") $("codeBtn").click(); };
+$("otherClass").onclick = () => { $("codeIn").value = $("codeMsg").textContent = ""; only("codeCard"); };
 $("regBtn").onclick = async () => {
   if (!$("name").value.trim()) return;
   if (!confirm(`Register this phone as “${$("name").value.trim()}”?`)) return;
-  const r = await api("/api/register", { name: $("name").value });
+  const r = await api("/api/register", { name: $("name").value, class: classCode });
   if (!r.ok) { $("regMsg").textContent = r.error || "Something went wrong"; return; }
-  $("registerCard").classList.add("hidden");
-  home();
+  classCode = ""; history.replaceState(null, "", "/");
+  only("homeView"); home();
 };
 
 // ---------- home ----------
 async function home() {
   lectureId = null; closeMic();
-  const s = await api("/api/me");
-  if (!s.registered) { $("homeView").classList.add("hidden"); $("lecView").classList.add("hidden"); if ($("registerCard").classList.contains("hidden")) showRegister(); return; }
+  const s = await api("/api/me" + (classCode ? "?class=" + classCode : ""));
+  if (s.ok === false) return;  // no answer this time; the page asks again
+  if (!s.registered) { if ($("registerCard").classList.contains("hidden") && $("codeCard").classList.contains("hidden")) showRegister(); return; }
+  if (classCode) { classCode = ""; history.replaceState(null, "", "/"); }
   $("who").textContent = s.name;
   $("lecView").classList.add("hidden"); $("homeView").classList.remove("hidden");
   $("lecCards").innerHTML = s.lectures.map(l => `<button class="card lec-item" data-id="${l.id}">

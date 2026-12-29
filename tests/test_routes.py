@@ -1,8 +1,10 @@
 """Integration tests through the HTTP API (Flask test client) — the same calls the phone and laptop pages make."""
 import pytest
 
+import helpers
 from app import create_app
 from app.llm import OfflineClient
+from helpers import course_of, sign_up
 
 
 @pytest.fixture
@@ -12,13 +14,15 @@ def app(tmp_path):
 
 @pytest.fixture
 def lecturer(app):
-    c = app.test_client()
-    c.post("/lecturer/login", data={"pin": "4242"})
-    return c
+    return sign_up(app)
 
 
 def course_id(lecturer):
-    return lecturer.get("/api/l/courses").json[0]["id"]  # the sample course created on first run
+    return course_of(lecturer)["id"]
+
+
+def class_code(app):
+    return app.extensions["services"].courses.get(1)["join_code"]
 
 
 def new_open_lecture(lecturer, title="L"):
@@ -28,24 +32,15 @@ def new_open_lecture(lecturer, title="L"):
 
 
 def phone(app, name):
-    c = app.test_client()
-    assert c.post("/api/register", json={"name": name}).json["ok"]
-    return c
-
-
-def test_lecturer_api_requires_pin(app):
-    c = app.test_client()
-    assert c.get("/api/l/courses").status_code == 401
-    c.post("/lecturer/login", data={"pin": "0000"})
-    assert c.get("/api/l/courses").status_code == 401
+    return helpers.phone(app, name, class_code(app))
 
 
 def test_full_sound_check_in_flow(app, lecturer):
     lid = new_open_lecture(lecturer, "SOLID")
     p = app.test_client()
     assert p.get("/api/me").json == {"registered": False}
-    assert p.post("/api/register", json={"name": "Nobody Here"}).status_code == 400
-    r = p.post("/api/register", json={"name": "noa levi"})
+    assert p.post("/api/register", json={"name": "Nobody Here", "class": class_code(app)}).status_code == 400
+    r = p.post("/api/register", json={"name": "noa levi", "class": class_code(app)})
     assert r.json["ok"] and "HttpOnly" in r.headers["Set-Cookie"]
 
     assert lecturer.post(f"/api/l/lectures/{lid}/token", json={}).status_code == 409  # no window yet
@@ -74,12 +69,12 @@ def test_lifecycle_errors_are_reported(app, lecturer):
 def test_second_phone_cannot_take_a_registered_name(app, lecturer):
     first = phone(app, "Noa Levi")
     second = app.test_client()
-    r = second.post("/api/register", json={"name": "Noa Levi"})
+    r = second.post("/api/register", json={"name": "Noa Levi", "class": class_code(app)})
     assert r.status_code == 409 and "another phone" in r.json["error"]
     lid = new_open_lecture(lecturer)
     noa = next(x for x in lecturer.get(f"/api/l/lectures/{lid}").json["rows"] if x["name"] == "Noa Levi")
     lecturer.post("/api/l/devices/reset", json={"student_id": noa["student_id"]})
-    assert second.post("/api/register", json={"name": "Noa Levi"}).json["ok"]
+    assert second.post("/api/register", json={"name": "Noa Levi", "class": class_code(app)}).json["ok"]
 
 
 def test_phone_cannot_switch_student_after_check_in(app, lecturer):
@@ -87,7 +82,7 @@ def test_phone_cannot_switch_student_after_check_in(app, lecturer):
     p = phone(app, "Noa Levi")
     lecturer.post(f"/api/l/lectures/{lid}/checkin", json={"action": "start", "channel": "sound"})
     p.post("/api/heard", json={"token": lecturer.post(f"/api/l/lectures/{lid}/token", json={}).json["token"]})
-    assert p.post("/api/register", json={"name": "Daniel Cohen"}).status_code == 409
+    assert p.post("/api/register", json={"name": "Daniel Cohen", "class": class_code(app)}).status_code == 409
 
 
 def test_qr_scan_before_registering(app, lecturer):
@@ -96,7 +91,7 @@ def test_qr_scan_before_registering(app, lecturer):
     token = lecturer.post(f"/api/l/lectures/{lid}/token", json={}).json["token"]
     p = app.test_client()
     assert p.get(f"/j/{token}").status_code == 302
-    p.post("/api/register", json={"name": "Daniel Cohen"})
+    p.post("/api/register", json={"name": "Daniel Cohen", "class": class_code(app)})
     assert p.get(f"/api/lecture/{lid}").json["status"] == "present"
 
 

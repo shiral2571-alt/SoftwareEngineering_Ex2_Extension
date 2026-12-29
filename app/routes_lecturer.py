@@ -1,29 +1,27 @@
-"""Lecturer (laptop / projector) routes. Everything here requires the PIN (FR-1.1)."""
+"""Lecturer (laptop / projector) routes. `lecturer_only` checks the account and who owns what (FR-1.1, FR-1.2)."""
 import io
 import time
-from functools import wraps
 from pathlib import Path
 
-from flask import Response, abort, jsonify, redirect, render_template, request, send_file, session
+from flask import Response, abort, g, jsonify, render_template, request, send_file
 
 from .ai_tools import student_summary, teaching_feedback
 from .export import ExcelExporter
 from .lectures import LectureStateError
 from .llm import LLMError, test_connection
 from .recordings import MAX_RECORDING_MB, check_can_transcribe, media_type, save_temporarily, transcribe_and_review
+from .name_finder import names_from_file
 from .polls import Question, parse_poll_file, template_csv
-from .roster import roster_source_for
+from .roster import FileRosterSource, PastedRosterSource, normalize_name
+from .routes_account import current_lecturer, lecturer_guard
 from .textfiles import extract_text
 
 
 def register(app, svc):
-    def lecturer_only(f):
-        @wraps(f)
-        def wrapper(*a, **kw):
-            if not session.get("lecturer"):
-                abort(401, "Lecturer login required")
-            return f(*a, **kw)
-        return wrapper
+    lecturer_only = lecturer_guard(svc)
+
+    def my_id():
+        return g.lecturer["id"]
 
     def lecture_or_404(lecture_id):
         lec = svc.lectures.get(lecture_id)
@@ -38,52 +36,62 @@ def register(app, svc):
         f = request.files.get("file")
         return f.read().decode("utf-8", errors="replace") if f else request.form.get("text", "")
 
-    # ------------------------------------------------------------------ pages & login
+    # ------------------------------------------------------------------ page
     @app.get("/lecturer")
     def lecturer_page():
-        return render_template("lecturer.html", authed=bool(session.get("lecturer")),
-                               login_error=session.pop("login_error", ""))
-
-    @app.post("/lecturer/login")
-    def lecturer_login():
-        result = svc.login.try_pin(request.form.get("pin", ""))
-        if result == "ok":
-            session["lecturer"] = True
-        else:
-            session["login_error"] = ("Wrong PIN" if result == "wrong"
-                                      else "Too many wrong PINs. Wait a minute and try again")
-        return redirect("/lecturer")
-
-    @app.post("/lecturer/logout")
-    def lecturer_logout():
-        session.pop("lecturer", None)
-        return redirect("/lecturer")
+        return render_template("lecturer.html", me=current_lecturer(svc), unclaimed=bool(svc.accounts.unclaimed()))
 
     # ------------------------------------------------------------------ courses
     @app.get("/api/l/courses")
     @lecturer_only
     def courses():
-        return jsonify(svc.courses.all())
+        return jsonify(svc.courses.of_lecturer(my_id()))
 
     @app.post("/api/l/courses")
     @lecturer_only
     def course_create():
+        """A course, together with its names if they were pasted."""
+        d = body()
         try:
-            return jsonify(ok=True, id=svc.courses.create(body().get("name", "")))
+            names = PastedRosterSource(d.get("names") or "")
+            names.load()  # a mistake in the list is reported before anything is created
+            cid = svc.courses.create(my_id(), d.get("name", ""))
+            return jsonify(ok=True, id=cid, count=svc.roster.import_into(cid, names))
         except ValueError as e:
             abort(400, str(e))
+
+    @app.post("/api/l/names")
+    @lecturer_only
+    def names_read():
+        """The names in an uploaded list, for the lecturer to check. Nothing is saved, and the file is not kept."""
+        f = request.files.get("file") or abort(400, "Choose an Excel or CSV file")
+        try:
+            names, guessed = names_from_file(f.read())
+        except ValueError as e:
+            abort(400, str(e))
+        keys = [normalize_name(n) for n in names]
+        twice = sorted({n for n, k in zip(names, keys) if keys.count(k) > 1})
+        return jsonify(ok=True, names=names, guessed=guessed, twice=twice)
 
     @app.post("/api/l/courses/<int:course_id>/roster")
     @lecturer_only
     def roster_upload(course_id):
         f = request.files.get("file")
-        if not f or svc.courses.get(course_id) is None:
-            abort(400, "Choose a CSV or Excel file")
+        pasted = request.form.get("text", "")
+        if not f and not pasted.strip():
+            abort(400, "Choose a CSV or Excel file, or paste the names")
         try:
-            n = svc.roster.import_into(course_id, roster_source_for(f.filename, f.read()))
+            source = FileRosterSource(f.read()) if f else PastedRosterSource(pasted)
+            n = svc.roster.import_into(course_id, source)
         except (ValueError, UnicodeDecodeError) as e:
             abort(400, str(e))
         return jsonify(ok=True, count=n)
+
+    @app.post("/api/l/courses/<int:course_id>/delete")
+    @lecturer_only
+    def course_delete(course_id):
+        svc.accounts.delete_course(course_id)
+        return jsonify(ok=True)
 
     @app.get("/api/l/courses/<int:course_id>/lectures")
     @lecturer_only
@@ -118,7 +126,7 @@ def register(app, svc):
             r["registered"] = r["student_id"] in registered
         return jsonify(lecture=lec, checkin=svc.attendance.open_window_of(lecture_id), rows=rows,
                        polls=svc.polls.of_lecture(lecture_id), forum=svc.forum.of_lecture(lecture_id),
-                       materials=svc.materials.of_lecture(lecture_id), llm=svc.llm().name)
+                       materials=svc.materials.of_lecture(lecture_id), llm=svc.llm(my_id()).name)
 
     @app.post("/api/l/lectures/<int:lecture_id>/state")
     @lecturer_only
@@ -164,7 +172,9 @@ def register(app, svc):
     @app.post("/api/l/lectures/<int:lecture_id>/status")
     @lecturer_only
     def set_status(lecture_id):
-        d = body()
+        d, lec = body(), lecture_or_404(lecture_id)
+        if not svc.roster.is_enrolled(lec["course_id"], d.get("student_id", "")):
+            abort(400, "This student is not on the course list")
         try:
             svc.attendance.set_status(lecture_id, d["student_id"], d["status"])
         except (KeyError, ValueError) as e:
@@ -174,7 +184,10 @@ def register(app, svc):
     @app.post("/api/l/devices/reset")
     @lecturer_only
     def device_reset():
-        svc.devices.reset(body().get("student_id", ""))
+        student_id = body().get("student_id", "")
+        if svc.accounts.owner_of("student_id", student_id) != my_id():
+            abort(404, "Not found")
+        svc.devices.reset(student_id)
         return jsonify(ok=True)
 
     # ------------------------------------------------------------------ polls
@@ -274,7 +287,7 @@ def register(app, svc):
     def feedback(lecture_id):
         lecture_or_404(lecture_id)
         try:
-            out = teaching_feedback(uploaded_text(), svc.llm())
+            out = teaching_feedback(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
             abort(400, str(e))
         svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
@@ -286,7 +299,7 @@ def register(app, svc):
         """Audio or video → transcript → teaching feedback, as a background job (FR-7.8)."""
         lecture_or_404(lecture_id)
         request.max_content_length = MAX_RECORDING_MB * 1024 * 1024
-        llm = svc.llm()
+        llm = svc.llm(my_id())
         f = request.files.get("file")
         if not f or not f.filename:
             abort(400, "Choose a recording")
@@ -303,19 +316,19 @@ def register(app, svc):
                               visible=False)
             svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
             return out
-        return jsonify(ok=True, job=svc.jobs.start(task))
+        return jsonify(ok=True, job=svc.jobs.start(task, owner=my_id()))
 
     @app.get("/api/l/jobs/<job_id>")
     @lecturer_only
     def job_state(job_id):
-        return jsonify(svc.jobs.get(job_id) or abort(404, "The server was restarted. Upload the recording again"))
+        return jsonify(svc.jobs.get(job_id))
 
     @app.post("/api/l/lectures/<int:lecture_id>/summary")
     @lecturer_only
     def summary(lecture_id):
         lecture_or_404(lecture_id)
         try:
-            out = student_summary(uploaded_text(), svc.llm())
+            out = student_summary(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
             abort(400, str(e))
         svc.materials.add(lecture_id, "report", "Lecture summary", out["report"],
@@ -331,8 +344,6 @@ def register(app, svc):
     @app.post("/api/l/courses/<int:course_id>/assignments")
     @lecturer_only
     def assignment_create(course_id):
-        if svc.courses.get(course_id) is None:
-            abort(404, "Course not found")
         f = request.files.get("file")
         try:
             instructions = extract_text(f.filename, f.read()) if f and f.filename else request.form.get("text", "")
@@ -358,13 +369,15 @@ def register(app, svc):
     @app.get("/api/l/public-url")
     @lecturer_only
     def public_url_get():
-        return jsonify(public_url=svc.app_settings.public_url())
+        return jsonify(public_url=svc.app_settings.public_url(my_id()), fixed=bool(svc.app_settings.server_url))
 
     @app.post("/api/l/public-url")
     @lecturer_only
     def public_url_set():
+        if svc.app_settings.server_url:
+            abort(409, "This server's address is fixed")
         try:
-            return jsonify(ok=True, public_url=svc.app_settings.set_public_url(body().get("public_url", "")))
+            return jsonify(ok=True, public_url=svc.app_settings.set_public_url(my_id(), body().get("public_url", "")))
         except ValueError as e:
             abort(400, str(e))
 
@@ -372,29 +385,29 @@ def register(app, svc):
     @app.get("/api/l/settings")
     @lecturer_only
     def settings_get():
-        return jsonify(svc.llm_settings.public_view())
+        return jsonify(svc.llm_settings(my_id()).public_view())
 
     @app.post("/api/l/settings")
     @lecturer_only
     def settings_save():
         d = body()
         try:
-            svc.llm_settings.save(d.get("provider", ""), d.get("model", ""), d.get("api_key") or None)
+            svc.llm_settings(my_id()).save(d.get("provider", ""), d.get("model", ""), d.get("api_key") or None)
         except ValueError as e:
             abort(400, str(e))
-        return jsonify(ok=True, **svc.llm_settings.public_view())
+        return jsonify(ok=True, **svc.llm_settings(my_id()).public_view())
 
     @app.post("/api/l/settings/clear-key")
     @lecturer_only
     def settings_clear():
-        svc.llm_settings.clear_key()
+        svc.llm_settings(my_id()).clear_key()
         return jsonify(ok=True)
 
     @app.post("/api/l/settings/test")
     @lecturer_only
     def settings_test():
         try:
-            reply = test_connection(svc.llm_settings.client())
+            reply = test_connection(svc.llm_settings(my_id()).client())
         except ImportError as e:
             return jsonify(ok=False, error=f"Missing Python package: {e.name}. Run: py -m pip install -r requirements.txt")
         except (LLMError, Exception) as e:  # bad key, unknown model, no internet — report, don't crash

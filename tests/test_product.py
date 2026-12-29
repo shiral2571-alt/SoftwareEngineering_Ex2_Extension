@@ -14,7 +14,9 @@ from app.identity import DeviceRegistry
 from app.jobs import JobRunner
 from app.llm import ClaudeClient, GeminiClient, LLMClient, LLMError, OfflineClient
 from app.login import LoginGuard
-from app.roster import CourseRoster, CourseService, CsvRosterSource, key_for_name
+from app.accounts import AccountService
+from app.roster import CourseRoster, CourseService, PastedRosterSource, key_for_name, student_key
+from helpers import PASSWORD, sign_up
 
 SCHEMA_V1 = (Path(__file__).parent / "data" / "schema_v1.sql").read_text(encoding="utf-8")
 VTT = "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nHello class, any questions?\n"
@@ -42,23 +44,18 @@ def make_app(tmp_path, llm=None):
     return create_app(str(tmp_path / "t.db"), lecturer_pin="4242", llm=llm or OfflineClient())
 
 
-def login(app):
-    c = app.test_client()
-    c.post("/lecturer/login", data={"pin": "4242"})
-    return c
-
-
 # ------------------------------------------------------------------ many phones at once
 def test_a_whole_class_checks_in_at_the_same_moment(tmp_path):
     """The bug the load simulation found: threads that shared one connection got each other's results."""
     app, n = make_app(tmp_path), 40
-    lecturer, svc = login(app), app.extensions["services"]
-    cid = svc.courses.create("Big class")
-    svc.roster.import_into(cid, CsvRosterSource("name\n" + "\n".join(f"Student {i}" for i in range(n))))
+    lecturer, svc = sign_up(app), app.extensions["services"]
+    cid = svc.courses.create(1, "Big class")
+    svc.roster.import_into(cid, PastedRosterSource("name\n" + "\n".join(f"Student {i}" for i in range(n))))
     lid = svc.lectures.create(cid, "L")
     svc.lectures.open(lid)
+    code = svc.courses.get(cid)["join_code"]
     phones = [app.test_client() for _ in range(n)]
-    registered = at_once([lambda p=p, i=i: p.post("/api/register", json={"name": f"Student {i}"}).status_code
+    registered = at_once([lambda p=p, i=i: p.post("/api/register", json={"name": f"Student {i}", "class": code}).status_code
                           for i, p in enumerate(phones)])
     assert registered == [200] * n
     svc.attendance.open_window(lid, "sound")
@@ -72,8 +69,9 @@ def test_a_whole_class_checks_in_at_the_same_moment(tmp_path):
 def test_two_phones_pick_the_same_name_at_once(tmp_path):
     db = dbmod.connect(str(tmp_path / "t.db"))
     roster = CourseRoster(db)
-    roster.import_into(CourseService(db).create("C"), CsvRosterSource("name\nNoa Levi\n"))
-    devices, noa = DeviceRegistry(db, roster), roster.find_by_name("Noa Levi")
+    cid = CourseService(db).create(AccountService(db).sign_up("L", "l@test.example", PASSWORD), "C")
+    roster.import_into(cid, PastedRosterSource("name\nNoa Levi\n"))
+    devices, noa = DeviceRegistry(db, roster), roster.find_by_name(cid, "Noa Levi")
     results = at_once([lambda: devices.claim(noa)] * 8)
     assert sum(r.ok for r in results) == 1
     assert all("already registered" in r.error for r in results if not r.ok)
@@ -105,20 +103,20 @@ def test_first_version_file_is_upgraded_with_its_data(tmp_path, touched):
     path = tmp_path / "t.db"
     first_version_file(path, touched)
     app = make_app(tmp_path)
-    svc, noa = app.extensions["services"], key_for_name("Noa Levi")
-    course = next(c for c in svc.courses.all() if c["name"].startswith("Imported"))
+    svc, noa = app.extensions["services"], student_key(1, key_for_name("Noa Levi"))
+    course = next(c for c in svc.courses.of_lecturer(1) if c["name"].startswith("Imported"))
     assert course["students"] == 2
     assert {(lec["title"], lec["state"]) for lec in svc.lectures.of_course(course["id"])} == {
         ("First", "closed"), ("Second", "open")}
     assert svc.attendance.status_of(1, noa) == "present"
-    assert svc.devices.student_for("new-phone").name == "Noa Levi" and svc.devices.student_for("old-phone") is None
+    assert svc.devices.student_for("new-phone", 1).name == "Noa Levi" and svc.devices.student_for("old-phone", 1) is None
     assert svc.polls.of_lecture(1)[0]["questions"][0]["counts"] == [0, 1]
     assert {p["text"]: p["author"] for p in svc.forum.of_lecture(1)} == {"secret question": "Anonymous",
                                                                        "named": "Daniel Cohen"}
     if touched:
-        assert svc.llm_settings.public_view()["model"] == "my-model"
+        assert svc.llm_settings(1).public_view()["model"] == "my-model"
     # the action that used to fail on such a file
-    lecturer = login(app)
+    lecturer = sign_up(app, pin="4242", course=None)
     lid = lecturer.post(f"/api/l/courses/{course['id']}/lectures", json={"title": "New"}).json["id"]
     assert lecturer.post(f"/api/l/lectures/{lid}/state", json={"action": "open"}).json["ok"]
     # the original is kept
@@ -134,7 +132,7 @@ def test_submitted_version_file_keeps_everything(tmp_path):
     conn.commit()
     conn.close()
     db = dbmod.connect(str(path))
-    assert [c["name"] for c in CourseService(db).all()] == ["Mine"]
+    assert [c["name"] for c in CourseService(db).of_lecturer(1)] == ["Mine"]
     assert migrations.stored_version(db.connection) == migrations.SCHEMA_VERSION
     dbmod.connect(str(path))  # a second start changes nothing and makes no second backup
     assert len(list(tmp_path.glob("*.bak"))) == 1
@@ -173,13 +171,8 @@ def test_guessing_the_pin_is_limited():
     assert guard.try_pin("קוד") == "wrong"  # not only ASCII
 
 
-def test_login_shows_what_went_wrong_and_survives_a_restart(tmp_path):
-    app = make_app(tmp_path)
-    c = app.test_client()
-    page = c.post("/lecturer/login", data={"pin": "1"}, follow_redirects=True).get_data(as_text=True)
-    assert "Wrong PIN" in page
-    c.post("/lecturer/login", data={"pin": "4242"})
-    cookie = c.get_cookie("session").value
+def test_login_survives_a_restart(tmp_path):
+    cookie = sign_up(make_app(tmp_path)).get_cookie("session").value
     after_restart = make_app(tmp_path).test_client()
     after_restart.set_cookie("session", cookie)
     assert after_restart.get("/api/l/courses").status_code == 200
@@ -207,7 +200,7 @@ class FakeTranscriber(LLMClient):
 
 def upload(lecturer, app, filename="class.mp3"):
     svc = app.extensions["services"]
-    lid = svc.lectures.create(svc.courses.all()[0]["id"], "L")
+    lid = svc.lectures.create(svc.courses.of_lecturer(1)[0]["id"], "L")
     r = lecturer.post(f"/api/l/lectures/{lid}/recording", data={"file": (io.BytesIO(b"sound"), filename)})
     return lid, r
 
@@ -224,7 +217,7 @@ def finished(lecturer, job):
 def test_recording_becomes_a_transcript_and_feedback(tmp_path):
     ai = FakeTranscriber()
     app = make_app(tmp_path, ai)
-    lecturer = login(app)
+    lecturer = sign_up(app)
     lid, r = upload(lecturer, app)
     job = finished(lecturer, r.json["job"])
     assert job["state"] == "done" and "משוב" in job["result"]["report"]
@@ -240,7 +233,7 @@ def test_recording_becomes_a_transcript_and_feedback(tmp_path):
                                          (FakeTranscriber(transcript="WEBVTT"), "No speech")])
 def test_failed_transcription_is_reported_and_the_recording_deleted(tmp_path, ai, message):
     app = make_app(tmp_path, ai)
-    lecturer = login(app)
+    lecturer = sign_up(app)
     job = finished(lecturer, upload(lecturer, app)[1].json["job"])
     assert job["state"] == "failed" and message in job["error"]
     assert not Path(ai.path).exists()
@@ -252,7 +245,7 @@ def test_failed_transcription_is_reported_and_the_recording_deleted(tmp_path, ai
     (FakeTranscriber(), "a.exe", "audio or video")])
 def test_recording_problems_are_explained_before_the_work_starts(tmp_path, ai, filename, message):
     app = make_app(tmp_path, ai)
-    r = upload(login(app), app, filename)[1]
+    r = upload(sign_up(app), app, filename)[1]
     assert r.status_code == 400 and message in r.json["error"]
 
 

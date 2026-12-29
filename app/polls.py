@@ -99,6 +99,11 @@ class PollService:
         return cur.rowcount == 1  # one answer per student per question
 
     # ----- reading -----
+    def lecture_of_question(self, question_id: int) -> int | None:
+        r = self.db.execute("SELECT p.lecture_id FROM questions q JOIN polls p ON p.id = q.poll_id WHERE q.id = ?",
+                            (question_id,)).fetchone()
+        return r[0] if r else None
+
     def of_lecture(self, lecture_id: int) -> list[dict]:
         return [self._poll(r) for r in self.db.execute("SELECT * FROM polls WHERE lecture_id = ? ORDER BY id",
                                                        (lecture_id,))]

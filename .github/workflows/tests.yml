@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t teaching-tool .
-      - name: Start it and open the login page
+      - name: Start it and open the home page
         run: |
-          docker run -d -p 8000:8000 -e LECTURER_PIN=ci-only-pin --name app teaching-tool
-          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:8000/lecturer | grep -q "Lecturer PIN"
+          docker run -d -p 8000:8000 --name app teaching-tool
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:8000/ | grep -q "Acoustic Attendance"
