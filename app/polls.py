@@ -55,6 +55,10 @@ class PollService:
         if not questions:
             raise ValueError("A poll needs at least one question")
         questions = [q.validate() for q in questions]
+        with self.db.transaction():  # never a poll with only some of its questions
+            return self._insert(lecture_id, title, questions, show_correct)
+
+    def _insert(self, lecture_id: int, title: str, questions: list[Question], show_correct: bool) -> int:
         pid = self.db.execute("INSERT INTO polls(lecture_id, title, show_correct, created_at) VALUES (?, ?, ?, ?)",
                               (lecture_id, title.strip() or "Poll", int(show_correct), self.clock())).lastrowid
         for pos, q in enumerate(questions):
@@ -95,19 +99,21 @@ class PollService:
         return cur.rowcount == 1  # one answer per student per question
 
     # ----- reading -----
-    def of_lecture(self, lecture_id: int, live_only: bool = False) -> list[dict]:
-        sql = "SELECT * FROM polls WHERE lecture_id = ?" + (" AND state = 'live'" if live_only else "")
-        return [self._poll(r) for r in self.db.execute(sql + " ORDER BY id", (lecture_id,))]
+    def of_lecture(self, lecture_id: int) -> list[dict]:
+        return [self._poll(r) for r in self.db.execute("SELECT * FROM polls WHERE lecture_id = ? ORDER BY id",
+                                                       (lecture_id,))]
 
     def for_student(self, lecture_id: int, student_id: str) -> list[dict]:
         """Live polls without results; the student's own answers; the correct answer only if allowed and answered."""
         out = []
-        for p in self.of_lecture(lecture_id, live_only=True):
+        polls = self.db.execute("SELECT * FROM polls WHERE lecture_id = ? AND state = 'live' ORDER BY id",
+                                (lecture_id,)).fetchall()
+        for p in polls:  # only this student's answers are read: every phone asks this every 3 seconds
             qs = []
-            for q in p["questions"]:
+            for q in self.db.execute("SELECT * FROM questions WHERE poll_id = ? ORDER BY position", (p["id"],)):
                 mine = self.db.execute("SELECT option_index, text FROM answers WHERE question_id = ? AND student_id = ?",
                                        (q["id"], student_id)).fetchone()
-                item = {k: q[k] for k in ("id", "text", "kind", "options")}
+                item = {"id": q["id"], "text": q["text"], "kind": q["kind"], "options": json.loads(q["options"])}
                 item["answered"] = mine is not None
                 item["my_option"] = mine["option_index"] if mine else None
                 if mine and q["kind"] == QUIZ and p["show_correct"]:

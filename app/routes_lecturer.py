@@ -1,6 +1,5 @@
 """Lecturer (laptop / projector) routes. Everything here requires the PIN (FR-1.1)."""
 import io
-import secrets
 import time
 from functools import wraps
 from pathlib import Path
@@ -11,6 +10,7 @@ from .ai_tools import student_summary, teaching_feedback
 from .export import ExcelExporter
 from .lectures import LectureStateError
 from .llm import LLMError, test_connection
+from .recordings import MAX_RECORDING_MB, check_can_transcribe, media_type, save_temporarily, transcribe_and_review
 from .polls import Question, parse_poll_file, template_csv
 from .roster import roster_source_for
 from .textfiles import extract_text
@@ -41,12 +41,17 @@ def register(app, svc):
     # ------------------------------------------------------------------ pages & login
     @app.get("/lecturer")
     def lecturer_page():
-        return render_template("lecturer.html", authed=bool(session.get("lecturer")))
+        return render_template("lecturer.html", authed=bool(session.get("lecturer")),
+                               login_error=session.pop("login_error", ""))
 
     @app.post("/lecturer/login")
     def lecturer_login():
-        if secrets.compare_digest(request.form.get("pin", ""), app.config["LECTURER_PIN"]):
+        result = svc.login.try_pin(request.form.get("pin", ""))
+        if result == "ok":
             session["lecturer"] = True
+        else:
+            session["login_error"] = ("Wrong PIN" if result == "wrong"
+                                      else "Too many wrong PINs. Wait a minute and try again")
         return redirect("/lecturer")
 
     @app.post("/lecturer/logout")
@@ -108,9 +113,9 @@ def register(app, svc):
     def lecture_state(lecture_id):
         lec = lecture_or_404(lecture_id)
         students = svc.roster.students_of(lec["course_id"])
-        rows = svc.attendance.sheet(lecture_id, students)
+        rows, registered = svc.attendance.sheet(lecture_id, students), svc.devices.registered_ids()
         for r in rows:
-            r["registered"] = svc.devices.is_registered(r["student_id"])
+            r["registered"] = r["student_id"] in registered
         return jsonify(lecture=lec, checkin=svc.attendance.open_window_of(lecture_id), rows=rows,
                        polls=svc.polls.of_lecture(lecture_id), forum=svc.forum.of_lecture(lecture_id),
                        materials=svc.materials.of_lecture(lecture_id), llm=svc.llm().name)
@@ -274,6 +279,36 @@ def register(app, svc):
             abort(400, str(e))
         svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
         return jsonify(ok=True, **out)
+
+    @app.post("/api/l/lectures/<int:lecture_id>/recording")
+    @lecturer_only
+    def recording(lecture_id):
+        """Audio or video → transcript → teaching feedback, as a background job (FR-7.8)."""
+        lecture_or_404(lecture_id)
+        request.max_content_length = MAX_RECORDING_MB * 1024 * 1024
+        llm = svc.llm()
+        f = request.files.get("file")
+        if not f or not f.filename:
+            abort(400, "Choose a recording")
+        try:
+            check_can_transcribe(llm)
+            kind = media_type(f.filename)
+        except ValueError as e:
+            abort(400, str(e))
+        path, title = save_temporarily(f), f.filename
+
+        def task(progress):
+            out = transcribe_and_review(path, kind, llm, progress)
+            svc.materials.add(lecture_id, "file", f"Transcript of {title} (lecturer only)", out.pop("transcript"),
+                              visible=False)
+            svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
+            return out
+        return jsonify(ok=True, job=svc.jobs.start(task))
+
+    @app.get("/api/l/jobs/<job_id>")
+    @lecturer_only
+    def job_state(job_id):
+        return jsonify(svc.jobs.get(job_id) or abort(404, "The server was restarted. Upload the recording again"))
 
     @app.post("/api/l/lectures/<int:lecture_id>/summary")
     @lecturer_only

@@ -15,7 +15,8 @@
   <h1>🎓 Lecturer</h1>
   <form class="card" method="post" action="/lecturer/login">
     <label for="pin">Lecturer PIN (printed in the server window)</label>
-    <input id="pin" name="pin" type="password" inputmode="numeric" autofocus>
+    <input id="pin" name="pin" type="password" autocomplete="current-password" autofocus>
+    {% if login_error %}<p class="small" role="alert" style="margin:8px 0 0"><b>{{ login_error }}</b></p>{% endif %}
     <button class="primary big" style="margin-top:12px">Enter</button>
   </form>
 </main>
@@ -135,9 +136,12 @@
           <div class="grid">
             <div class="card">
               <h2>🎙 Teaching feedback <span class="muted small">(only you)</span></h2>
-              <p class="muted small">Upload the recording's transcript (.vtt / .srt / .txt — Zoom creates one) or paste it.
+              <p class="muted small">Upload the class <b>recording</b> (audio or video; needs a Gemini or OpenAI key), or a transcript
+                (.vtt / .srt / .txt), or paste the transcript.
                 You get measured statistics (pace, filler words…) and short feedback from the AI model chosen in Settings.</p>
-              <input type="file" id="trFile" accept=".vtt,.srt,.txt">
+              <input type="file" id="trFile" accept=".vtt,.srt,.txt,.mp3,.m4a,.wav,.ogg,.flac,.webm,.mp4,.mov">
+              <p class="muted small">A recording is sent to the AI provider chosen in Settings and deleted from this server afterwards.
+                Tell the class that it is recorded.</p>
               <textarea id="trText" rows="3" placeholder="…or paste the transcript" style="margin-top:6px"></textarea>
               <div class="toolbar" style="margin-top:8px">
                 <button class="primary" id="feedbackBtn">Get teaching feedback</button>
@@ -517,6 +521,32 @@ $("matBtn").onclick = async () => {
   if (!r.ok) return alert(r.error);
   $("matTitle").value = $("matText").value = ""; $("matFile").value = ""; refresh();
 };
+const isRecording = f => f && /\.(mp3|m4a|wav|ogg|flac|webm|mp4|mov)$/i.test(f.name);
+// A recording takes minutes, so the server works in the background and the page asks how it is going.
+async function runRecording(file) {
+  const fd = new FormData(), started = Date.now();
+  fd.append("file", file);
+  $("aiOut").textContent = "Uploading the recording…"; $("aiEngine").textContent = "";
+  const r = await api(`/api/l/lectures/${lectureId}/recording`, fd);
+  if (!r.ok) { $("aiOut").textContent = "⚠ " + (r.error || "The upload failed. Try again"); return; }
+  for (;;) {
+    let job;
+    try { job = await api(`/api/l/jobs/${r.job}`); } catch { job = { state: "running", step: "Reconnecting…" }; }
+    if (job.state === "done") {
+      $("aiEngine").textContent = `Engine: ${job.result.engine}${job.result.note ? " · " + job.result.note : ""} · transcript and report saved in Materials`;
+      $("aiOut").innerHTML = md(job.result.report); refresh(); return;
+    }
+    if (job.state !== "running") { $("aiOut").textContent = "⚠ " + (job.error || "Something went wrong. Try again"); return; }
+    $("aiOut").textContent = `${job.step} (${Math.round((Date.now() - started) / 1000)} s)`;
+    await new Promise(done => setTimeout(done, 2000));
+  }
+}
+async function whileBusy(work) {
+  $("feedbackBtn").disabled = $("summaryBtn").disabled = true;
+  try { await work(); }
+  catch { $("aiOut").textContent = "⚠ No connection to the server. Try again"; }
+  finally { $("feedbackBtn").disabled = $("summaryBtn").disabled = false; }
+}
 async function runAi(path, extra = {}) {
   const fd = new FormData();
   if ($("trFile").files[0]) fd.append("file", $("trFile").files[0]); else fd.append("text", $("trText").value);
@@ -527,8 +557,12 @@ async function runAi(path, extra = {}) {
   $("aiEngine").textContent = `Engine: ${r.engine}${r.note ? " · " + r.note : ""} · saved in Materials`;
   $("aiOut").innerHTML = md(r.report); refresh();
 }
-$("feedbackBtn").onclick = () => runAi(`/api/l/lectures/${lectureId}/feedback`);
-$("summaryBtn").onclick = () => runAi(`/api/l/lectures/${lectureId}/summary`, { visible: $("summaryVisible").checked });
+$("feedbackBtn").onclick = () => whileBusy(() => isRecording($("trFile").files[0])
+  ? runRecording($("trFile").files[0]) : runAi(`/api/l/lectures/${lectureId}/feedback`));
+$("summaryBtn").onclick = () => {
+  if (isRecording($("trFile").files[0])) { $("aiOut").textContent = "Press “Get teaching feedback” first: it saves the transcript in Materials. Then paste the transcript here."; return; }
+  whileBusy(() => runAi(`/api/l/lectures/${lectureId}/summary`, { visible: $("summaryVisible").checked }));
+};
 // ---------- settings (AI provider + sound) ----------
 let settings = null;
 async function openSettings() {

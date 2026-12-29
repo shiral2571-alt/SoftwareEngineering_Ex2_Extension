@@ -122,11 +122,12 @@ class CourseRoster:
     def import_into(self, course_id: int, source: RosterSource) -> int:
         """Add the file's students to the course (existing students and their history are kept)."""
         students = source.load()
-        for s in students:
-            self.db.execute("INSERT INTO students(student_id, name) VALUES (?, ?) "
-                            "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name", (s.student_id, s.name))
-            self.db.execute("INSERT OR IGNORE INTO enrollments(course_id, student_id) VALUES (?, ?)",
-                            (course_id, s.student_id))
+        with self.db.transaction():  # all the names or none
+            for s in students:
+                self.db.execute("INSERT INTO students(student_id, name) VALUES (?, ?) "
+                                "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name", (s.student_id, s.name))
+                self.db.execute("INSERT OR IGNORE INTO enrollments(course_id, student_id) VALUES (?, ?)",
+                                (course_id, s.student_id))
         return len(students)
 
     def students_of(self, course_id: int) -> list[Student]:

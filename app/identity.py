@@ -37,14 +37,21 @@ class DeviceRegistry:
         if owner is not None:
             if owner["device_token"] == current_device:
                 return ClaimResult(True, current_device)
-            return ClaimResult(False, error=f"“{student.name}” is already registered on another phone. "
-                                            "Ask the lecturer to reset it.")
-        if current_device:
-            self.db.execute("DELETE FROM devices WHERE device_token = ?", (current_device,))
+            return ClaimResult(False, error=self._taken(student))
         token = secrets.token_urlsafe(24)
-        self.db.execute("INSERT INTO devices(device_token, student_id, created_at) VALUES (?, ?, ?)",
-                        (token, student.student_id, self.clock()))
+        try:
+            with self.db.transaction():
+                if current_device:
+                    self.db.execute("DELETE FROM devices WHERE device_token = ?", (current_device,))
+                self.db.execute("INSERT INTO devices(device_token, student_id, created_at) VALUES (?, ?, ?)",
+                                (token, student.student_id, self.clock()))
+        except sqlite3.IntegrityError:  # two phones picked this name at the same moment; the other one was first
+            return ClaimResult(False, error=self._taken(student))
         return ClaimResult(True, token)
+
+    @staticmethod
+    def _taken(student: Student) -> str:
+        return f"“{student.name}” is already registered on another phone. Ask the lecturer to reset it."
 
     def student_for(self, device_token: str | None) -> Student | None:
         if not device_token:
@@ -54,6 +61,10 @@ class DeviceRegistry:
 
     def is_registered(self, student_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM devices WHERE student_id = ?", (student_id,)).fetchone() is not None
+
+    def registered_ids(self) -> set[str]:
+        """Everyone with a phone, in one query (the dashboard asks every few seconds)."""
+        return {r[0] for r in self.db.execute("SELECT student_id FROM devices")}
 
     def reset(self, student_id: str) -> None:
         """Lecturer action: free the name (wrong person took it, lost phone, new phone)."""

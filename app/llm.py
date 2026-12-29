@@ -4,7 +4,9 @@ The lecturer picks a provider and a model in Settings and pastes an API key. The
 server only and never sent back to the browser (it is shown masked). Without a key, `OfflineClient` is
 used and the AI features fall back to offline methods.
 """
+import os
 import sqlite3
+import time
 from abc import ABC, abstractmethod
 
 # 2–3 well-known models per provider, cheapest/fastest first (SRS FR-7.1a, D-15).
@@ -44,9 +46,14 @@ class LLMClient(ABC):
         return f"{MODEL_CATALOG[self.provider]['label']} · {self.model}"
 
     provider = ""
+    can_transcribe = False
 
     @abstractmethod
     def complete(self, system: str, prompt: str) -> str: ...
+
+    def transcribe(self, path: str, media_type: str) -> str:
+        """An audio or video file → a WebVTT transcript. Only providers with `can_transcribe` support it."""
+        raise LLMError("This provider can't transcribe recordings")
 
 
 class ClaudeClient(LLMClient):
@@ -67,8 +74,37 @@ class ClaudeClient(LLMClient):
         return "".join(b.text for b in response.content if b.type == "text").strip()
 
 
+TRANSCRIBE_PROMPT = """Transcribe this lecture recording word for word, in the language that is spoken. \
+Do not translate, summarize or correct. Reply with a WebVTT file only: the first line is WEBVTT, then cues of \
+one or two sentences with times written as 00:00:00.000 --> 00:00:00.000. If you can hear that a student is \
+speaking and not the lecturer, start the cue's text with "Student: ". If there is no speech, reply with WEBVTT only."""
+
+
 class GeminiClient(LLMClient):
     provider = "google"
+    can_transcribe = True
+    PROCESSING_LIMIT_S = 600  # Google prepares a video before the model can read it
+
+    def transcribe(self, path: str, media_type: str) -> str:
+        from google import genai
+        client = genai.Client(api_key=self.api_key)
+        media = client.files.upload(file=path, config={"mime_type": media_type})
+        try:
+            deadline = time.monotonic() + self.PROCESSING_LIMIT_S
+            while media.state and media.state.name == "PROCESSING":
+                if time.monotonic() > deadline:
+                    raise LLMError("Google did not finish reading the recording. Try a shorter one")
+                time.sleep(3)
+                media = client.files.get(name=media.name)
+            if media.state and media.state.name == "FAILED":
+                raise LLMError("Google could not read this recording")
+            response = client.models.generate_content(model=self.model, contents=[media, TRANSCRIBE_PROMPT])
+            candidate = response.candidates[0] if response.candidates else None
+            if candidate and candidate.finish_reason and candidate.finish_reason.name == "MAX_TOKENS":
+                raise LLMError("The recording is too long to transcribe in one go. Split it into shorter parts")
+            return (response.text or "").replace("```vtt", "").replace("```", "").strip()
+        finally:
+            client.files.delete(name=media.name)  # don't leave the class recording on Google's servers
 
     def complete(self, system: str, prompt: str) -> str:
         from google import genai
@@ -84,6 +120,16 @@ class GeminiClient(LLMClient):
 
 class OpenAIClient(LLMClient):
     provider = "openai"
+    can_transcribe = True
+    MAX_FILE_MB = 25  # OpenAI's limit for one file
+
+    def transcribe(self, path: str, media_type: str) -> str:
+        from openai import OpenAI
+        if os.path.getsize(path) > self.MAX_FILE_MB * 1024 * 1024:
+            raise LLMError(f"OpenAI accepts recordings up to {self.MAX_FILE_MB} MB. Use a shorter or audio-only file")
+        with open(path, "rb") as f:  # whisper-1 is the model that returns timings as WebVTT
+            return str(OpenAI(api_key=self.api_key).audio.transcriptions.create(
+                model="whisper-1", file=f, response_format="vtt")).strip()
 
     def complete(self, system: str, prompt: str) -> str:
         from openai import OpenAI

@@ -108,5 +108,7 @@ class AttendanceService:
 
     def sheet(self, lecture_id: int, students) -> list[dict]:
         """The live spreadsheet: one row per enrolled student."""
-        return [{"student_id": s.student_id, "name": s.name, **self.record_of(lecture_id, s.student_id)}
-                for s in students]
+        records = {r["student_id"]: {"status": r["status"], "method": r["method"], "at": r["at"]}
+                   for r in self.db.execute("SELECT * FROM attendance WHERE lecture_id = ?", (lecture_id,))}
+        absent = {"status": ABSENT, "method": "", "at": None}
+        return [{"student_id": s.student_id, "name": s.name, **records.get(s.student_id, absent)} for s in students]

@@ -12,6 +12,10 @@ venv/
 # Secrets and local data (API keys, class data)
 .env
 *.db
+*.db-wal
+*.db-shm
+# Backups hold the same data as the database, including the API key
+*.bak
 *.sqlite
 # Real class lists stay local; only the fictional sample roster is committed
 data/*.csv

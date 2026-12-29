@@ -37,7 +37,7 @@ class ForumService:
         cur = self.db.execute("DELETE FROM upvotes WHERE post_id = ? AND student_id = ?", (post_id, student_id))
         if cur.rowcount:
             return False
-        self.db.execute("INSERT INTO upvotes(post_id, student_id) VALUES (?, ?)", (post_id, student_id))
+        self.db.execute("INSERT OR IGNORE INTO upvotes(post_id, student_id) VALUES (?, ?)", (post_id, student_id))
         return True
 
     def of_lecture(self, lecture_id: int, viewer_id: str | None = None) -> list[dict]:
