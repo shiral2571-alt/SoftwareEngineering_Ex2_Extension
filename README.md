@@ -1,10 +1,23 @@
 # Acoustic Attendance — a web-based teaching tool
 
-Ex2, Introduction to Software Engineering (OOP/OOD).
+Course project, Introduction to Software Engineering (OOP/OOD): **Ex2, turned from a demo into a product.**
 
 > **This repository is the extension of Ex2.** It starts from the submitted version of
 > [SoftwareEngineering_Ex2](https://github.com/shiral2571-alt/SoftwareEngineering_Ex2) (commit `b7b8031`, with its full history),
 > and continues development from there. The original repository stays as it was submitted.
+
+## The course project: what was improved
+In Ex2 we built a demo that works. In the project we asked what stops a lecturer from relying on it every week, measured it, and fixed it.
+
+| Problem in the Ex2 version | Improvement | How we know |
+|---|---|---|
+| **Check-ins were lost when a whole class checked in together:** with 40 simulated phones, only 25 students were marked present | Every request uses its own database connection; a production server instead of the development one | [Load test](docs/LOAD_TEST.md): 200 of 200 marked present, no failed requests |
+| **An old database file broke the app** (it happened on a teammate's laptop) | Files are upgraded automatically, after a backup | Tests with a real first-version file, and with an upgrade that fails in the middle |
+| **The address changed on every start,** and sometimes never went online | Can run on a cloud host with a fixed address; the laptop start script checks the address and replaces a dead one | [Deployment guide](docs/DEPLOY.md) |
+| **Teaching feedback needed a transcript** pasted by hand | Upload the recording itself; it is transcribed and reviewed in the background | Tests with a fake AI. **Not yet tried with a real provider** |
+| **Tests ran only when we remembered** | GitHub runs them on every push, on Windows and Linux, with a simulated class of 40 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) |
+
+**Specification, milestones and what is left:** [docs/PROJECT.md](docs/PROJECT.md).
 
 ## Problem
 Taking attendance by hand wastes lecture time. The usual fix is a static QR code or a code on the board, and a photo of it gets sent on WhatsApp to a friend at home. Students' questions and quick checks of understanding are also scattered across different tools, and the lecturer gets little feedback on their own teaching.
@@ -48,7 +61,7 @@ py run.py
 ```
 The server prints the lecturer dashboard address (`http://localhost:5000/lecturer`) and a **lecturer PIN**. To use a fixed PIN, set `LECTURER_PIN` first.
 On the first run, a demo course with the fictional `data/sample_roster.csv` is created.
-**After updating to a new version, delete `teaching_tool.db`** before running. The database structure changes between versions and is not migrated, so an old file makes actions like creating a lecture fail.
+A database file from an older version is upgraded automatically on the first start. The original is kept next to it as `teaching_tool.v<version>-<date>.bak`.
 
 Phones need HTTPS for the microphone, so open a tunnel in a second terminal:
 ```bash
@@ -57,12 +70,15 @@ cloudflared tunnel --url http://localhost:5000
 Then paste the `https://…trycloudflare.com` link in **⚙ Settings → Phone address**, or start the server with `PUBLIC_URL` set to it. Every QR code points there, so the laptop can stay on `localhost`.
 
 ### One-command demo start (Windows)
-`start_demo.ps1` does all of the above: it opens the tunnel, waits for its address, starts the app with that address as the phone address, and opens the dashboard. Double-click `start_demo.cmd`, or run:
+`start_demo.ps1` does all of the above: it opens the tunnel, checks that the address is really online (and gets another one if not), starts the app with that address as the phone address, and opens the dashboard. Double-click `start_demo.cmd`, or run:
 ```powershell
 .\start_demo.ps1            # normal start
 .\start_demo.ps1 -Fresh     # empty database; the old one is kept as teaching_tool.<date>.bak
 ```
-The quick-tunnel address changes on every start, so the Join QR is always the way in, never a link written in advance. If phones can't open the address, connect the laptop to a phone hotspot and run the script again. Ctrl+C stops the app and the tunnel.
+The quick-tunnel address changes on every start, so the Join QR is always the way in, never a link written in advance. If phones can't open the address, connect the laptop to a phone hotspot and run the script again. Ctrl+C, or closing the window, stops the app and the tunnel.
+
+### In the cloud
+A fixed address and no tunnel: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Demo script (10 min)
 1. **Course list:** import the class list (CSV/xlsx with a `name` column), or keep the sample course.
@@ -81,6 +97,8 @@ py -m pytest -q
 ```
 - `tests/test_services.py` tests each service class with a fake clock: lecture lifecycle, token expiry, check-in windows, polls, the forum, AI fallbacks and the export.
 - `tests/test_routes.py` runs the phone and lecturer flows through the HTTP API.
+- `tests/test_product.py` covers the course project: many phones at once, database upgrades, login limits and recordings.
+- `py tools/load_test.py` simulates whole classes of phones ([results](docs/LOAD_TEST.md)).
 
 ## Project layout
 ```
@@ -94,11 +112,18 @@ app/
   llm.py             LLMClient (interface) · ClaudeClient · GeminiClient · OpenAIClient · OfflineClient · LLMSettings
   ai_tools.py        teaching feedback · student summary
   homework.py        AssignmentService · student review prompt (feature 5)
+  recordings.py      recording → transcript → teaching feedback
+  jobs.py            JobRunner: long tasks in the background
+  login.py           LoginGuard: limits PIN guessing
+  db.py              Database: one connection per thread, backup before an upgrade
+  migrations.py      the schema and the upgrade steps
   textfiles.py       Word / PDF / text / code → plain text
   export.py          ExcelExporter
   routes_*.py        Flask routes (thin; logic lives in the services)
   static/sound.js    ggwave broadcast / listen
   templates/         student.html (phone) · lecturer.html (laptop / projector)
+tools/load_test.py   simulates a class of phones
+wsgi.py, Dockerfile  entry points for cloud hosts
 spike/sound-test/    the original proof-of-concept page used for the real-device tests
 docs/                SOW · SRS · USE_CASES · COMPONENTS · DIAGRAMS · TESTING_STRATEGY · TOOLS_REPORT · CONCLUSIONS
                      (+ CONCEPT, REQUIREMENTS_CHECK, SCHEDULE: working notes)

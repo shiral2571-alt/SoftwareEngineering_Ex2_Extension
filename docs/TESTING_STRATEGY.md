@@ -51,13 +51,13 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | Real LLM output quality | Paid, non-deterministic | Gemini 3.5 Flash-Lite on a real lecture transcript ✅ (structure, honesty, Hebrew after D-18) |
 | Student homework review with a real model | Paid, non-deterministic, needs several students | ⚠️ **Not done.** Only automated tests with fake models (flow, prompt content, privacy rules in the prompt) |
 | Page refresh behaviour (polling) | UI timing | Found by a real phone test: materials closed every 3 s. Fixed and re-checked in the browser |
-| Load: 40 phones at once | Needs many devices | Partly: each check-in is one small request; rehearse with 3–5 phones (risk noted in the SoW) |
+| Load: a whole class at once | Needs many devices | ✅ Simulated with 40, 100 and 200 phones ([LOAD_TEST.md](LOAD_TEST.md)). Real phones: 3–5 in rehearsal |
 
 ## 5. How to run
 ```bash
 py -m pytest -q
 ```
-The expected result is **54 passed** in about 4 seconds. No network, API key or browser is needed.
+The expected result is **71 passed** in under 10 seconds (54 from Ex2 and 17 for the course project). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

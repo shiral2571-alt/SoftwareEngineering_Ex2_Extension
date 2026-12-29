@@ -1,0 +1,6 @@
+# Smaller install for free cloud accounts with little disk space: only Gemini as an AI provider.
+flask>=3.1
+waitress>=3.0
+openpyxl>=3.1
+pypdf>=5.0
+google-genai>=1.0
