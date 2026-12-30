@@ -112,6 +112,12 @@ class AttendanceService:
                             (lecture_id, student_id)).fetchone()
         return dict(r) if r else {"status": ABSENT, "method": "", "at": None}
 
+    def marks_in(self, course_id: int) -> dict[str, int]:
+        """How many lectures of the course each student has a mark in."""
+        return {r[0]: r[1] for r in self.db.execute(
+            "SELECT a.student_id, COUNT(*) FROM attendance a JOIN lectures l ON l.id = a.lecture_id "
+            "WHERE l.course_id = ? GROUP BY a.student_id", (course_id,))}
+
     def sheet(self, lecture_id: int, students) -> list[dict]:
         """The live spreadsheet: one row per enrolled student."""
         records = {r["student_id"]: {"status": r["status"], "method": r["method"], "at": r["at"]}

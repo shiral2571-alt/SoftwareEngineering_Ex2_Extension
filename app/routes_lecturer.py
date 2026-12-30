@@ -92,6 +92,29 @@ def register(app, svc):
             abort(400, str(e))
         return jsonify(ok=True, count=n)
 
+    @app.get("/api/l/courses/<int:course_id>/students")
+    @lecturer_only
+    def students_list(course_id):
+        """For the editing screen, with whole ID numbers."""
+        registered, marked = svc.devices.registered_ids(), svc.attendance.marks_in(course_id)
+        return jsonify([{"student_id": s.student_id, "name": s.name, "id_number": s.id_number,
+                         "registered": s.student_id in registered, "marks": marked.get(s.student_id, 0)}
+                        for s in svc.roster.students_of(course_id)])
+
+    @app.post("/api/l/courses/<int:course_id>/students")
+    @lecturer_only
+    def students_edit(course_id):
+        d = body()
+        text = lambda s, key: str(s.get(key) or "")
+        try:
+            svc.roster.edit(course_id,
+                            [(text(s, "student_id"), text(s, "name"), text(s, "id_number")) for s in d.get("changed", [])],
+                            [(text(s, "name"), text(s, "id_number")) for s in d.get("added", [])],
+                            [str(key) for key in d.get("removed", [])])
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True)
+
     @app.post("/api/l/courses/<int:course_id>/delete")
     @lecturer_only
     def course_delete(course_id):

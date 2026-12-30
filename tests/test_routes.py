@@ -246,3 +246,72 @@ def test_students_delete_only_their_own_posts(app, lecturer):
     assert noa.post(f"/api/post/{named['id']}/delete", json={}).json["ok"]
     assert noa.post(f"/api/post/{secret['id']}/delete", json={"key": secret["delete_key"]}).json["ok"]
     assert [p["text"] for p in noa.get(f"/api/lecture/{lid}").json["forum"]] == ["official"]
+
+
+def edit(lecturer, course, **changes):
+    return lecturer.post(f"/api/l/courses/{course}/students", json=changes)
+
+
+def students(lecturer, course):
+    return {s["name"]: s for s in lecturer.get(f"/api/l/courses/{course}/students").json}
+
+
+def test_editing_the_list(app, lecturer):
+    cid, lid = course_id(lecturer), new_open_lecture(lecturer)
+    noa_phone, before = phone(app, "Noa Levi"), students(lecturer, cid)
+    noa, dan = before["Noa Levi"], before["Daniel Cohen"]
+    lecturer.post(f"/api/l/lectures/{lid}/status", json={"student_id": noa["student_id"], "status": "present"})
+    # two students swap numbers, one of them gets a new name, and a student is added: one save
+    assert edit(lecturer, cid, changed=[{**noa, "name": "Noa Katz", "id_number": dan["id_number"]},
+                                        {**dan, "id_number": noa["id_number"]}],
+                added=[{"name": "Dana  Bar", "id_number": "12345678-2"}]).json["ok"]
+    after = students(lecturer, cid)
+    assert len(after) == 9 and after["Dana Bar"]["id_number"] == "123456782"
+    assert after["Noa Katz"]["student_id"] == noa["student_id"] and after["Noa Katz"]["id_number"] == dan["id_number"]
+    assert after["Noa Katz"]["registered"] and after["Noa Katz"]["marks"] == 1       # phone and attendance stay
+    assert noa_phone.get("/api/me").json["name"] == "Noa Katz"
+
+
+def test_a_mistake_in_an_edit_changes_nothing(app, lecturer):
+    cid = course_id(lecturer)
+    before = students(lecturer, cid)
+    noa, dan = before["Noa Levi"], before["Daniel Cohen"]
+    other = lecturer.post("/api/l/courses", json={"name": "Other", "names": "Gil Bar, 111111118"}).json["id"]
+    gil = students(lecturer, other)["Gil Bar"]
+    for change, message in [
+            (dict(changed=[{**noa, "id_number": "12"}]), "5 to 9 digits"), (dict(changed=[{**noa, "name": " "}]), "needs a name"),
+            (dict(changed=[{**noa, "id_number": dan["id_number"]}]), "twice"),
+            (dict(changed=[{**noa, "id_number": gil["id_number"]}]), "another course"),
+            (dict(added=[{"name": "Noa Levi", "id_number": ""}]), "twice"),
+            (dict(changed=[gil]), "another window"), (dict(removed=[gil["student_id"]]), "another window")]:
+        r = edit(lecturer, cid, **{"removed": [dan["student_id"]], **change} if "changed" not in change else change)
+        assert r.status_code == 400 and message in r.json["error"], (change, r.json)
+    assert students(lecturer, cid) == before
+    assert edit(lecturer, cid, added=[{"name": "Gil Bar", "id_number": gil["id_number"]}]).json["ok"]  # one person, two courses
+    assert students(lecturer, cid)["Gil Bar"]["student_id"] == gil["student_id"]
+
+
+def test_removing_a_student(app, lecturer):
+    cid, lid = course_id(lecturer), new_open_lecture(lecturer)
+    lecturer.post(f"/api/l/courses", json={"name": "Second", "names": f"Daniel Cohen, {ID_OF['Daniel Cohen']}"})
+    noa, dan = phone(app, "Noa Levi"), phone(app, "Daniel Cohen")
+    pid = lecturer.post(f"/api/l/lectures/{lid}/polls", json={"title": "P", "questions": [{"text": "?", "kind": "text"}]}).json["id"]
+    lecturer.post(f"/api/l/polls/{pid}", json={"action": "launch"})
+    aid = lecturer.post(f"/api/l/courses/{cid}/assignments", data={"title": "A", "text": "task"}).json["id"]
+    question = noa.get(f"/api/lecture/{lid}").json["polls"][0]["questions"][0]["id"]
+    for p in (noa, dan):
+        post = p.post(f"/api/lecture/{lid}/post", json={"text": "hi"}).json["id"]
+        noa.post(f"/api/post/{post}/upvote"), dan.post(f"/api/post/{post}/upvote")
+        p.post("/api/answer", json={"question_id": question, "text": "answer"})
+        p.post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(b"work"), "w.txt")})
+    ids = {n: s["student_id"] for n, s in students(lecturer, cid).items()}
+    for name in ("Noa Levi", "Daniel Cohen"):
+        lecturer.post(f"/api/l/lectures/{lid}/status", json={"student_id": ids[name], "status": "present"})
+    lecturer.post(f"/api/l/posts/{post}/reply", json={"text": "answer"})
+    assert edit(lecturer, cid, removed=[ids["Noa Levi"], ids["Daniel Cohen"]]).json["ok"]
+    db = app.extensions["services"].db
+    for table in ("attendance", "answers", "upvotes", "posts", "submissions", "replies"):
+        assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+    assert noa.get("/api/me").json == {"registered": False}      # gone; Daniel is still in the second course
+    assert dan.get("/api/me").json["registered"] and dan.get(f"/api/lecture/{lid}").status_code == 404
+    assert len(students(lecturer, cid)) == 6 and not db.execute("PRAGMA foreign_key_check").fetchall()

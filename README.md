@@ -90,7 +90,7 @@ A fixed address and no tunnel: [docs/DEPLOY.md](docs/DEPLOY.md).
 ## Demo script (10 min)
 1. **Home page → Create your first course:** sign up, upload an Excel list (or use the made-up students).
 2. **Prepare:** create *Lecture 6* (it starts as **Draft**, so students can't see it). Add a poll, or import one from the template.
-3. **Open** the lecture and press **📱 Join QR**. Students scan it and type their ID number, once per phone. The made-up numbers are in `data/sample_roster.csv` (8 students) and `data/demo/class_list.xlsx` (20 students, in Hebrew).
+3. **Open** the lecture and press **📱 Join QR**. Students scan it and type their ID number, once per phone. The made-up numbers are in `data/sample_roster.csv` (8 students) and `data/demo/class_list.xlsx` (20 students, in Hebrew). **✎ Edit the list** changes, adds and removes students.
 4. **🔊 Start check-in (sound):** students tap **Check in**, and the sheet fills live. Press **■ End check-in**. Set a latecomer to **Late** by hand.
 5. Show the fallback: **🔲 Start check-in (QR)**, a code that changes every 15 s.
 6. **Polls:** press **▶ Launch** and show the live bars and the % correct.

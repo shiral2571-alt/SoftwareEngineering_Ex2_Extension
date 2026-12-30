@@ -40,6 +40,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | `textfiles` (C17) | Word read by paragraphs (Hebrew); text and code; unsupported and broken files rejected | `test_extract_text_from_word_text_and_code` | FR-7.17 |
 | `ExcelExporter` (C14) | Sheet names; drafts excluded; Present and Late in the overview; a valid xlsx download | `test_excel_export`, `test_excel_download` | FR-4.11 |
 | `name_finder` (C6b) | Lists as they really look: a title above the table, last name first, totals, no titles, hidden sheets, four encodings; damaged files explained; only names and ID numbers are kept; demo ID numbers are never valid ones | `tests/test_name_finder.py` | FR-2.2, D-31, D-32 |
+| Editing the list | Swapped numbers, a new name and a new student in one save; a mistake changes nothing; removing a student leaves nothing behind in the course, and nothing changes in other courses | `test_editing_the_list`, `test_a_mistake_in_an_edit_changes_nothing`, `test_removing_a_student` | FR-2.5 |
 | Identifying by ID number | A name is not enough; the number is never sent to a phone; a list without numbers works by name | `test_id_numbers_are_needed_and_never_sent_to_phones`, `test_a_list_without_id_numbers_works_by_name` | FR-2.4, NFR-5 |
 | Ownership (C5, C19) | **Every lecturer address in the app's own list**, tried by a visitor (401) and by another lecturer (404), and nothing in the database changed; the same for students of another lecturer; the same name at two lecturers is two students | `test_every_lecturer_address_is_closed_to_others`, `test_lists_and_student_actions_are_separate_too`, `test_the_same_name_at_two_lecturers_is_two_students` | FR-1.2, D-29 |
 | `AccountService` (C19) | Sign-up problems explained; password change signs out other browsers; guessing limited per account; deleting leaves nothing behind; courses from before accounts are taken over with the server PIN | the rest of `tests/test_accounts.py` | FR-1.1, 1.3, 1.4 |
@@ -60,7 +61,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ```bash
 py -m pytest -q
 ```
-The expected result is **130 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
+The expected result is **133 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

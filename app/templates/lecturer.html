@@ -110,12 +110,13 @@
       <hr style="border:none;border-top:1px solid var(--line);margin:12px 0">
       <h2>Course list</h2>
       <p class="muted small" id="rosterInfo"></p>
+      <button class="small-btn primary" id="editListBtn" style="margin-bottom:6px">✎ Edit the list</button>
       <button class="small-btn" id="rosterUpload">⬆ Upload Excel or CSV</button>
       <input type="file" id="rosterFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
       <p class="small" id="rosterMsg" role="status" style="margin:6px 0"></p>
       <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste: Noa Levi, 123456782" aria-label="Students to add, one per line"></textarea>
       <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add students</button>
-      <p class="muted small">Students already on the list keep their attendance. Upload a list with ID numbers to add the numbers to them.</p>
+      <p class="muted small">An upload adds to the list and never removes anyone. Students already on it keep their attendance.</p>
     </aside>
 
     <!-- One lecture -->
@@ -294,6 +295,20 @@
   </div>
 </div>
 
+<!-- The course list as a table: change, add, remove, then save everything together -->
+<div id="listModal" class="modal hidden">
+  <div class="card" style="width:min(760px,100%)">
+    <div class="row"><h2 class="grow" style="margin:0">✎ Course list</h2><button class="small-btn" id="listClose" aria-label="Close">✕</button></div>
+    <p class="muted small">Whole ID numbers are shown here, so don't project this screen. A name or number you change also changes in your other courses.</p>
+    <div class="row"><input id="listFilter" class="grow" placeholder="Search by name or ID" aria-label="Search by name or ID"><button class="small-btn" id="listAdd">+ Student</button></div>
+    <div style="overflow:auto;max-height:52vh;margin-top:8px">
+      <table><thead><tr><th>Name</th><th>ID number</th><th></th></tr></thead><tbody id="listBody"></tbody></table>
+    </div>
+    <p class="bad small" id="listMsg" role="alert"></p>
+    <div class="toolbar"><button class="primary" id="listSave">Save changes</button><span class="muted small" id="listInfo" role="status"></span></div>
+  </div>
+</div>
+
 <!-- Assignments (feature 5): students submit, and each gets an AI review that also compares with the class -->
 <div id="assignModal" class="modal hidden">
   <div class="card" style="width:min(760px,100%)">
@@ -433,6 +448,65 @@ $("rosterBtn").onclick = async () => {
   if (!r.ok) return alert(r.error);
   $("rosterMsg").textContent = $("rosterText").value = ""; $("rosterText").rows = 3; toast(`${r.count} students are on the list`);
   loadCourses(courseId);
+};
+
+// ---------- editing the course list ----------
+let people = [];
+const isChanged = p => p.student_id && !p.removed && (p.name.trim() !== p.was.name || p.id_number.trim() !== p.was.id_number);
+const isNew = p => !p.student_id && (p.name.trim() || p.id_number.trim());
+const listEdits = () => ({ changed: people.filter(isChanged), added: people.filter(isNew), removed: people.filter(p => p.removed) });
+function renderListInfo() {
+  const e = listEdits(), n = e.changed.length + e.added.length + e.removed.length;
+  const parts = [[e.changed.length, "changed"], [e.added.length, "new"], [e.removed.length, "to remove"]].filter(([c]) => c);
+  $("listInfo").textContent = n ? parts.map(([c, w]) => `${c} ${w}`).join(" · ") : `${people.filter(p => p.student_id).length} students`;
+  $("listSave").disabled = !n;
+}
+function renderList() {
+  const f = $("listFilter").value.trim().toLowerCase(), digits = f.replace(/[\s-]/g, "");
+  const shown = p => !f || !p.student_id || p.name.toLowerCase().includes(f) || (/^\d+$/.test(digits) && p.id_number.includes(digits));
+  $("listBody").innerHTML = people.map((p, i) => !shown(p) ? "" : `<tr data-i="${i}" class="${p.removed ? "removed" : ""}">
+    <td><input data-f="name" dir="auto" value="${esc(p.name)}" aria-label="Name" ${p.removed ? "disabled" : ""}></td>
+    <td><input data-f="id_number" inputmode="numeric" maxlength="11" value="${esc(p.id_number)}" aria-label="ID number of ${esc(p.name)}" placeholder="missing" ${p.removed ? "disabled" : ""}></td>
+    <td><button class="small-btn" data-del>${p.removed ? "Undo" : "🗑"}</button></td></tr>`).join("");
+  $("listBody").querySelectorAll("tr").forEach(tr => {
+    const p = people[+tr.dataset.i];
+    tr.querySelectorAll("input").forEach(inp => inp.oninput = () => { p[inp.dataset.f] = inp.value; renderListInfo(); });
+    const del = tr.querySelector("[data-del]");
+    del.setAttribute("aria-label", (p.removed ? "Undo removing " : "Remove ") + (p.name || "this line"));
+    del.onclick = () => { if (p.student_id) p.removed = !p.removed; else people.splice(people.indexOf(p), 1); renderList(); };
+  });
+  renderListInfo();
+}
+async function openList() {
+  const r = await api(`/api/l/courses/${courseId}/students`);
+  if (!Array.isArray(r)) return alert(r.error || "The list did not load. Try again");
+  people = r.map(p => ({ ...p, was: { name: p.name, id_number: p.id_number } }));
+  $("listFilter").value = $("listMsg").textContent = ""; renderList();
+  $("listModal").classList.remove("hidden");
+}
+$("editListBtn").onclick = openList;
+$("listFilter").oninput = renderList;
+$("listAdd").onclick = () => {
+  people.unshift({ student_id: "", name: "", id_number: "" }); renderList();
+  $("listBody").querySelector("input").focus();
+};
+$("listClose").onclick = () => {
+  const e = listEdits();
+  if ((e.changed.length || e.added.length || e.removed.length) && !confirm("Close without saving the changes?")) return;
+  $("listModal").classList.add("hidden");
+};
+$("listSave").onclick = async () => {
+  const e = listEdits(), marks = e.removed.reduce((sum, p) => sum + p.marks, 0);
+  if (e.removed.length && !confirm(`Remove ${e.removed.map(p => p.name).join(", ")} from this course?\n\nEverything they did in it is deleted too: attendance (${marks} marks), poll answers, posts and homework. This can't be undone.`)) return;
+  const line = p => ({ student_id: p.student_id, name: p.name, id_number: p.id_number });
+  $("listSave").disabled = true; $("listMsg").textContent = "";
+  let r;
+  try { r = await api(`/api/l/courses/${courseId}/students`, { changed: e.changed.map(line), added: e.added.map(line), removed: e.removed.map(p => p.student_id) }); }
+  catch { r = { error: "No connection to the server. Try again" }; }
+  $("listSave").disabled = false;
+  if (!r.ok) { $("listMsg").textContent = r.error || "Not saved. Try again"; return; }
+  $("listModal").classList.add("hidden"); toast("The list is saved");
+  await loadCourses(courseId); refresh();
 };
 
 // ---------- lecture list ----------

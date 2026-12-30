@@ -118,6 +118,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-2.1 | The lecturer creates courses; each course has its own roster and lectures | Must | ✅ |
 | FR-2.2 | Roster import from CSV or xlsx as the file is: the names and ID numbers are found under Hebrew or English titles, anywhere in the sheet, or without titles. The lecturer checks them before they are saved. Everything else in the file is ignored | Must | ✅ |
 | FR-2.3 | Re-importing the same list keeps past attendance (stable internal key per student). A list with ID numbers adds them to students who had none | Must | ✅ |
+| FR-2.5 | The lecturer **edits the list in the site**: names, ID numbers, new students, and removing a student with everything they did in the course. All edits are saved together or not at all | Must | ✅ |
 | FR-2.4 | A student identifies with their **ID number**, once per phone. If the list has no ID numbers, they pick their name | Must | ✅ |
 
 ### 4.3 Lectures

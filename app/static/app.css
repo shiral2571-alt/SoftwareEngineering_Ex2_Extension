@@ -78,3 +78,4 @@ button.small, .small-btn { padding:5px 10px; font-size:.85rem; }
 .cal .days button { padding:8px 0; border-color:transparent; background:none; min-width:0; }
 .cal .days button:disabled { opacity:.35; }
 .cal .days button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }
+tr.removed input { text-decoration:line-through; opacity:.5; }
