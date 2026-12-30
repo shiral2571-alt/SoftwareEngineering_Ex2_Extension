@@ -5,6 +5,7 @@ server only and never sent back to the browser (it is shown masked). Without a k
 used and the AI features fall back to offline methods.
 """
 import os
+import re
 import sqlite3
 import time
 from abc import ABC, abstractmethod
@@ -54,6 +55,27 @@ class LLMClient(ABC):
     def transcribe(self, path: str, media_type: str) -> str:
         """An audio or video file → a WebVTT transcript. Only providers with `can_transcribe` support it."""
         raise LLMError("This provider can't transcribe recordings")
+
+
+def _hebrew_share(text: str) -> float:
+    """How much of the writing is Hebrew. `Names in code marks` don't count."""
+    text = re.sub(r"`[^`]*`", "", text)
+    hebrew, latin = len(re.findall("[א-ת]", text)), len(re.findall("[A-Za-z]", text))
+    return hebrew / (hebrew + latin) if hebrew + latin else 1.0
+
+
+def complete_in_hebrew(llm: LLMClient, system: str, prompt: str) -> str:
+    """Feedback for our users is in Hebrew (D-18, D-39). When the material is in English a model sometimes drifts to
+    English, so it is reminded at the end, and an answer that is still mostly English is sent back once to translate."""
+    answer = llm.complete(system, prompt + "\n\n=== תזכורת ===\nכתוב את התשובה כולה בעברית, גם אם החומר באנגלית.")
+    if _hebrew_share(answer) >= 0.5:
+        return answer
+    try:
+        hebrew = llm.complete("Translate the text to Hebrew. Keep the Markdown, code, file names and technical terms. "
+                              "Reply only with the translation, without adding or removing anything.", answer)
+    except Exception:  # feedback in English is better than none
+        return answer
+    return hebrew if _hebrew_share(hebrew) > _hebrew_share(answer) else answer
 
 
 class ClaudeClient(LLMClient):

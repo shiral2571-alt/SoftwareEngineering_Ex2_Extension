@@ -9,7 +9,7 @@ import re
 import sqlite3
 import time
 
-from .llm import LLMClient, OfflineClient
+from .llm import LLMClient, OfflineClient, complete_in_hebrew
 from .textfiles import MAX_FILE_BYTES, UnsupportedFile, extract_text
 
 PEER_LIMIT = 5            # other submissions the AI sees (D-22: enough to compare, small enough to stay short)
@@ -263,15 +263,17 @@ missing only if it would have to be in the text you were given.
 COMPARE_PROMPT = """You are a teaching assistant. You receive an assignment, ONE student's submission, and some other \
 students' submissions to it (anonymous). Compare this submission with the others. You are writing to {reader}.
 
-**Write in Hebrew**, 3 to 6 short bullet points in Markdown, without a heading: what most or some of the others did that \
-this student did not, and where this student is stronger.
+**Write in Hebrew**, also when the assignment and the submissions are in English. In short Markdown, with exactly these \
+two headings and 1 to 3 short bullet points under each:
+
+### מה יש אצל אחרים ולא כאן
+### מה חזק יותר כאן
 
 Rules:
 - General terms only. NEVER quote, copy, paraphrase or describe the content of a specific other submission, and never \
-reveal another student's answer or solution. Only general patterns ("most of the others…", "a few submissions…").
+reveal another student's answer or solution. Only general patterns. {how_many}
 - Write only about text you were given. Never guess what is in a part you did not see. Where only the beginning of a \
 submission is shown, don't say what it lacks.
-- Say "the submissions I saw", not "the whole class". If there is only one other submission, say that this says little.
 - Do not give a grade or a rank. Be brief and kind."""
 
 PARTIAL_RULES = """
@@ -304,7 +306,7 @@ def review_submission(assignment: str, submission: str, llm: LLMClient) -> tuple
     task, work, missing = _unpack(assignment, submission)
     prompt = f"=== ASSIGNMENT ===\n{task}\n\n=== THIS STUDENT'S SUBMISSION ===\n{work}"
     try:
-        review = llm.complete(STUDENT_REVIEW_PROMPT + (PARTIAL_RULES if missing else ""), prompt)
+        review = complete_in_hebrew(llm, STUDENT_REVIEW_PROMPT + (PARTIAL_RULES if missing else ""), prompt)
     except Exception as e:  # no internet in class, bad key → the submission still counts
         return (f"{header} — AI unavailable ({e.__class__.__name__}).\n\n"
                 f"Your work was submitted; try the review again later.", llm.name)
@@ -324,9 +326,13 @@ def compare_submission(assignment: str, submission: str, peers: list[str], total
     others = "\n\n".join(f"--- Other submission {i + 1} ---\n{p}" for i, p in enumerate(peers))
     prompt = (f"=== ASSIGNMENT ===\n{task}\n\n=== THIS STUDENT'S SUBMISSION ===\n{work}\n\n"
               f"=== OTHER SUBMISSIONS ({len(peers)}) — for comparison only, never reveal ===\n{others}")
-    system = COMPARE_PROMPT.format(reader="the lecturer, about this student" if for_lecturer else "this student")
+    how_many = ('There is only ONE other submission: write "בהגשה האחרת", never "הגשות אחרות" or "רוב ההגשות".' if len(peers) == 1
+                else f'You see {len(peers)} other submissions: write "ברוב ההגשות שראיתי" or "בחלק מההגשות שראיתי", '
+                     'not "the whole class".')
+    system = COMPARE_PROMPT.format(reader="the lecturer, about this student" if for_lecturer else "this student",
+                                   how_many=how_many)
     try:
-        answer = llm.complete(system + (PARTIAL_RULES if missing else ""), prompt)
+        answer = complete_in_hebrew(llm, system + (PARTIAL_RULES if missing else ""), prompt)
     except Exception:
         raise ValueError("The AI is not available right now. Try again in a minute") from None
     based_on = "הגשה אחרת אחת" if total == 1 else f"{len(peers)} מתוך {total} הגשות אחרות"

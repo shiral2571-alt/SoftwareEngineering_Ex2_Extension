@@ -506,9 +506,9 @@ class AnswerAI(LLMClient):
 
 def test_a_review_of_part_of_the_work_says_so_first():
     """The program writes it, whatever the AI answers."""
-    llm = AnswerAI("### 1. good")
+    llm = AnswerAI("### 1. טוב מאוד")
     review, _ = review_submission("task", PARTIAL + "3 of 6 files\nthe code", llm)
-    assert 0 < review.index("המשוב הזה חלקי") < review.index("3 of 6 files") < review.index("### 1. good")
+    assert 0 < review.index("המשוב הזה חלקי") < review.index("3 of 6 files") < review.index("### 1. טוב מאוד")
     assert "only PART" in llm.system and PARTIAL not in llm.prompt and "the code" in llm.prompt
     full, _ = review_submission("task", "the code", llm)
     assert "חלקי" not in full and "only PART" not in llm.system
@@ -517,30 +517,30 @@ def test_a_review_of_part_of_the_work_says_so_first():
 
 
 def test_comparing_says_what_it_is_based_on():
-    llm = AnswerAI("- like most of the others")
+    llm = AnswerAI("- כמו ברוב ההגשות")
     assert compare_submission("task", "work", [], 0, llm) == NOBODY and not hasattr(llm, "prompt")  # the AI is not asked
     assert compare_submission("task", "work", [], 0, OfflineClient()) == NOBODY
     text = compare_submission("task", "work", ["Other A", "Other B"], 9, llm)
-    assert "2 מתוך 9" in text and "like most" in text and "Other B" in llm.prompt and "NEVER quote" in llm.system
-    assert "writing to this student" in llm.system
+    assert "2 מתוך 9" in text and "כמו ברוב" in text and "Other B" in llm.prompt and "NEVER quote" in llm.system
+    assert "writing to this student" in llm.system and "You see 2 other" in llm.system
     compare_submission("task", "work", ["Other A"], 1, llm, for_lecturer=True)
-    assert "writing to the lecturer" in llm.system
+    assert "writing to the lecturer" in llm.system and "only ONE other submission" in llm.system
     with pytest.raises(ValueError, match="AI key"):
         compare_submission("task", "work", ["Other"], 1, OfflineClient())
 
 
 def test_the_student_and_the_lecturer_compare_separately(env):
     hw = AssignmentService(env["conn"], env["clock"])
-    aid, llm = hw.create(env["cid"], "HW", "Task"), AnswerAI("for the student")
+    aid, llm = hw.create(env["cid"], "HW", "Task"), AnswerAI("לסטודנט")
     with pytest.raises(ValueError):
         hw.compare(aid, NOA, llm)  # nothing was submitted
     hw.submit(aid, NOA, "a.txt", "mine")
     hw.submit(aid, DAN, "b.txt", "x" * 7000)
     lecturer = lambda: next(s for s in hw.submissions(aid) if s["student_id"] == NOA)["comparison"]
     assert "נקראה רק ההתחלה" in hw.compare(aid, NOA, llm)
-    assert "for the student" in hw.my_submission(aid, NOA)["comparison"] and lecturer() is None
-    hw.compare(aid, NOA, AnswerAI("for the lecturer"), for_lecturer=True)
-    assert "for the lecturer" in lecturer() and "for the lecturer" not in str(hw.my_submission(aid, NOA))
+    assert "לסטודנט" in hw.my_submission(aid, NOA)["comparison"] and lecturer() is None
+    hw.compare(aid, NOA, AnswerAI("למרצה"), for_lecturer=True)
+    assert "למרצה" in lecturer() and "למרצה" not in str(hw.my_submission(aid, NOA))
     hw.submit(aid, NOA, "a.txt", "new work")  # an old comparison doesn't describe new work
     assert hw.my_submission(aid, NOA)["comparison"] is None and lecturer() is None
 
@@ -551,3 +551,30 @@ def test_a_file_that_is_too_long_is_marked_as_partial(env):
     hw.submit(aid, NOA, "long.txt", "x" * (SUBMISSION_CHARS + 5))
     assert hw.submission_text(aid, NOA).startswith(PARTIAL) and "150,005" in hw.submission_text(aid, NOA)[:200]
     assert PARTIAL not in hw.peers(aid, "someone else")[0]
+
+
+class DriftingAI(LLMClient):
+    """Answers in English at first, as a small model really did when the homework was in English."""
+    name = "Drifting AI"
+
+    def __init__(self, *answers):
+        self.answers, self.prompts = list(answers), []
+
+    def complete(self, system, prompt):
+        self.prompts.append(prompt)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def test_an_answer_in_english_is_sent_back_to_hebrew():
+    english, hebrew = "- Other submissions had a README.", "- בהגשה האחרת היה README."
+    ai = DriftingAI(english, hebrew)
+    text = compare_submission("task", "work", ["Other"], 1, ai)
+    assert hebrew in text and english not in text and ai.prompts[1] == english  # only the answer is sent again
+    fine = DriftingAI("### 1. עמידה בדרישות\n- הקובץ `calculate_projection_matrix.py` נבדק")
+    review_submission("task", "work", fine)
+    assert len(fine.prompts) == 1 and fine.prompts[0].endswith("גם אם החומר באנגלית.")
+    for second in (ConnectionError("down"), "Still English"):  # the feedback is never lost
+        assert english in review_submission("task", "work", DriftingAI(english, second))[0]

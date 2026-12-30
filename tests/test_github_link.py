@@ -99,7 +99,7 @@ class FakeAI(LLMClient):
 
     def complete(self, system, prompt):
         FakeAI.asked = prompt
-        return "Well done"
+        return "עבודה טובה"
 
 
 def test_the_link_is_always_saved_and_then_the_ai_reads_it(tmp_path, monkeypatch):
@@ -121,5 +121,5 @@ def test_the_link_is_always_saved_and_then_the_ai_reads_it(tmp_path, monkeypatch
     assert "public" in sent["submission"]["review"] and FakeAI.asked == ""
     github(lambda address: project({"queue.py": "class Queue: pass", "demo.mp4": os.urandom(11_000_000)}))
     again = noa.post(f"/api/my/assignments/{aid}/review", json={}).json["submission"]  # now it is public
-    assert "Well done" in again["review"] and "class Queue" in FakeAI.asked
+    assert "עבודה טובה" in again["review"] and "class Queue" in FakeAI.asked
     assert lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]["filename"] == "https://github.com/noa/hw"

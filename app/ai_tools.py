@@ -8,7 +8,7 @@ methods when no key is configured or the provider fails, so the live demo never 
 import re
 from collections import Counter
 
-from .llm import LLMClient, OfflineClient
+from .llm import LLMClient, OfflineClient, complete_in_hebrew
 
 MAX_INPUT_CHARS = 150_000  # protects the demo from a huge upload; reported to the user, never silent
 
@@ -125,7 +125,7 @@ def teaching_feedback(transcript: str, llm: LLMClient) -> dict:
         stats_md += "\n- *Pace and pauses need a .vtt/.srt file with timings — this transcript has none.*"
     if not isinstance(llm, OfflineClient):
         try:
-            report = llm.complete(TEACHING_FEEDBACK_PROMPT, f"Measured statistics:\n{stats_md}\n\nTranscript:\n{text}")
+            report = complete_in_hebrew(llm, TEACHING_FEEDBACK_PROMPT, f"Measured statistics:\n{stats_md}\n\nTranscript:\n{text}")
             return {"engine": llm.name, "stats": stats, "note": note,
                     "report": f"{_model_line(llm.name)}\n\n### Measured\n{stats_md}\n\n### Feedback\n{report}"}
         except Exception as e:  # no internet in class, bad key → still show the measured part

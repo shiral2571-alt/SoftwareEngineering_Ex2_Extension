@@ -110,6 +110,9 @@ py -m pytest -q
 - `py tools/load_test.py` simulates whole classes of phones ([results](docs/LOAD_TEST.md)).
 - `py tools/live_class.py` (or double-click `start_live_class.cmd`) shows the same class checking in to the Ex2 version and to this version, side by side. Both are real servers; the old one is taken from the git history.
 
+## In a future version
+- **Switch between Hebrew and English.** Today the feedback is meant to be in Hebrew, also for work written in English. We would add a language option, so that when an assignment is written in English, the AI gives its feedback in English too.
+
 ## Project layout
 ```
 app/
