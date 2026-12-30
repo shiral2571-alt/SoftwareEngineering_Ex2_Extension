@@ -96,7 +96,7 @@
   <section id="startCard" class="card start hidden">
     <div class="row"><b class="grow">Your first check-in</b><button class="link small" id="startHide">Hide</button></div>
     <ol>
-      <li id="st1"><b>1. Create a lecture</b><br>Type a title on the left and press +.</li>
+      <li id="st1"><b>1. Create a lecture</b><br>Type a title under “Lectures” and press +.</li>
       <li id="st2"><b>2. Open it</b><br>Press “Open lecture”. Until then only you see it.</li>
       <li id="st3"><b>3. Students join</b><br>Press “Join QR”. They scan it and type their ID number.</li>
       <li id="st4"><b>4. Check in</b><br>Press “Start check-in” and watch the list fill.</li>
@@ -114,8 +114,8 @@
       <h2 id="asFormTitle"></h2>
       <label for="asTitle"><b>1. Title</b></label>
       <input id="asTitle" dir="auto" placeholder="e.g. Homework 3">
-      <div id="asTextBox"><label for="asText"><b>2. What should students do?</b></label>
-        <textarea id="asText" rows="6" dir="auto"></textarea></div>
+      <label for="asText"><b>2. What should students do?</b> Write it, attach a file, or both</label>
+      <textarea id="asText" rows="4" dir="auto"></textarea>
       <input type="file" id="asFile" class="hidden" accept=".docx,.pdf,.txt,.md">
       <div class="toolbar" style="margin-top:6px"><button class="small-btn" id="asFileBtn"></button>
         <button class="link small hidden" id="asFileClear">Remove file</button></div>
@@ -142,16 +142,16 @@
       <div class="row"><input id="newLecTitle" class="grow" placeholder="New lecture title"><button class="primary small-btn" id="newLecBtn">+</button></div>
       <p class="muted small">New lectures start as <span class="state draft">draft</span> — only you see them.</p>
       <div id="lecList"></div>
-      <hr style="border:none;border-top:1px solid var(--line);margin:12px 0">
-      <h2>Course list</h2>
-      <p class="muted small" id="rosterInfo"></p>
-      <button class="small-btn primary" id="editListBtn" style="margin-bottom:6px">✎ Edit the list</button>
-      <button class="small-btn" id="rosterUpload">⬆ Upload Excel or CSV</button>
-      <input type="file" id="rosterFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
-      <p class="small" id="rosterMsg" role="status" style="margin:6px 0"></p>
-      <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste: Noa Levi, 123456782" aria-label="Students to add, one per line"></textarea>
-      <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add students</button>
-      <p class="muted small">An upload adds to the list and never removes anyone. Students already on it keep their attendance.</p>
+      <details id="courseList" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+        <summary><b>Course list</b> <span class="muted small" id="rosterInfo"></span></summary>
+        <div class="toolbar" style="margin-top:8px"><button class="small-btn primary" id="editListBtn">✎ Edit the list</button>
+          <button class="small-btn" id="rosterUpload">⬆ Upload Excel or CSV</button></div>
+        <input type="file" id="rosterFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
+        <p class="small" id="rosterMsg" role="status" style="margin:6px 0"></p>
+        <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste: Noa Levi, 123456782" aria-label="Students to add, one per line"></textarea>
+        <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add students</button>
+        <p class="muted small">Adding never removes anyone.</p>
+      </details>
     </aside>
 
     <!-- One lecture -->
@@ -206,26 +206,29 @@
         </section>
 
         <!-- Polls -->
-        <section id="tab-polls" class="hidden">
-          <div class="grid">
-            <div class="card">
-              <h2>New poll</h2>
-              <input id="pollTitle" placeholder="Poll title, e.g. Quick check – SOLID">
-              <label class="row" style="color:var(--fg)"><input type="checkbox" id="pollShow" style="width:auto"> Show students the correct answer after they answer</label>
-              <div id="qList"></div>
-              <button class="small-btn" id="addQBtn">+ Question</button>
-              <button class="primary" id="savePollBtn" style="margin-top:8px;width:100%">Save poll</button>
-              <hr style="border:none;border-top:1px solid var(--line);margin:12px 0">
-              <b>…or import from a file</b>
-              <p class="muted small">xlsx or csv: <code>question, type, option1..option4, correct</code> · type = quiz / choice / text ·
-                <a href="/api/l/polls/template.csv">download template</a></p>
-              <input type="file" id="pollFile" accept=".csv,.xlsx">
-              <button class="small-btn" id="importPollBtn" style="margin-top:6px">Import</button>
-            </div>
-            <div class="card">
-              <h2>Polls of this lecture</h2>
-              <div id="pollList" class="muted">No polls yet.</div>
-            </div>
+        <section id="tab-polls" class="card hidden">
+          <div class="tabs" id="pollTabs">
+            <button data-poll="list" aria-selected="true">📋 All polls</button>
+            <button data-poll="new">+ New poll</button>
+            <button data-poll="file">⬆ From a file</button>
+          </div>
+          <div id="poll-list"><div id="pollList" class="muted"></div></div>
+          <div id="poll-new" class="hidden" style="max-width:640px">
+            <label for="pollTitle"><b>1. Title</b></label>
+            <input id="pollTitle" dir="auto" placeholder="e.g. Quick check">
+            <label><b>2. Questions</b></label>
+            <div id="qList"></div>
+            <button class="small-btn" id="addQBtn">+ Question</button>
+            <label class="check"><input type="checkbox" id="pollShow"> Show students the correct answer after they answer</label>
+            <button class="primary" id="savePollBtn" style="margin-top:8px">Save poll</button>
+            <p class="muted small">Students see it only when you press Launch.</p>
+          </div>
+          <div id="poll-file" class="hidden" style="max-width:640px">
+            <p style="margin-top:0">Prepare many questions in Excel and upload them together.</p>
+            <p class="muted small"><a href="/api/l/polls/template.csv">Download the template</a>, fill it in, and choose it here.
+              The type is <code>quiz</code>, <code>choice</code> or <code>text</code>.</p>
+            <input type="file" id="pollFile" accept=".csv,.xlsx">
+            <button class="primary" id="importPollBtn" style="margin-top:8px">Import</button>
           </div>
         </section>
 
@@ -270,13 +273,12 @@
         <section id="tab-mat" class="hidden">
             <div class="card">
               <h2>📁 Materials</h2>
-              <input id="matTitle" placeholder="Title (optional)">
-              <input type="file" id="matFile" style="margin-top:6px" accept=".txt,.md,.csv,.vtt,.srt,.py,.java,.js">
-              <textarea id="matText" rows="2" placeholder="…or write a note / summary" style="margin-top:6px"></textarea>
-              <div class="toolbar" style="margin-top:6px">
-                <label class="row small" style="color:var(--fg)"><input type="checkbox" id="matVisible" style="width:auto" checked> visible to students</label>
-                <button class="small-btn" id="matBtn">Add</button>
-              </div>
+              <label for="matTitle">Title (optional)</label><input id="matTitle" dir="auto">
+              <label for="matFile">File: PDF, PowerPoint, Word, Excel, a picture… Students get it exactly as it is</label>
+              <input type="file" id="matFile" accept=".pdf,.pptx,.ppt,.docx,.xlsx,.png,.jpg,.jpeg,.txt,.md,.csv,.vtt,.srt,.py,.java,.js">
+              <label for="matText">Note (optional)</label><textarea id="matText" rows="2" dir="auto"></textarea>
+              <label class="check"><input type="checkbox" id="matVisible" checked> Students can see it</label>
+              <button class="primary" id="matBtn">Add</button>
               <div id="matList" style="margin-top:10px"></div>
             </div>
         </section>
@@ -289,7 +291,9 @@
 <div id="settingsModal" class="modal hidden">
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">⚙ Settings</h2><button class="small-btn" id="settingsClose">✕</button></div>
-    <h2 style="margin-top:14px">🤖 AI provider</h2>
+    <div class="tabs" id="setTabs" style="margin:12px 0">
+      <button data-set="ai" aria-selected="true">🤖 AI</button><button data-set="sound">🔊 Check-in</button><button data-set="account">👤 Account</button></div>
+    <div id="set-ai">
     <div class="tabs" id="provs" role="group" aria-label="AI provider" style="margin:0"></div>
     <label for="modelSel">Model</label>
     <select id="modelSel"></select>
@@ -302,8 +306,8 @@
       <button id="testAiBtn">Test connection</button>
       <button class="small-btn" id="clearKeyBtn">Remove key</button>
     </div>
-    <p class="small" id="aiMsg"></p>
-    <div id="publicBox"><h2 style="margin-top:14px">📱 Phone address</h2>
+    <p class="small" id="aiMsg"></p></div>
+    <div id="set-sound" class="hidden"><div id="publicBox"><h2>📱 Phone address</h2>
     <label for="publicUrl">The https:// link phones use (e.g. the tunnel link). Every QR code points here.</label>
     <div class="row"><input id="publicUrl" class="grow" placeholder="https://….trycloudflare.com">
       <button class="small-btn" id="savePublicBtn">Save</button></div>
@@ -317,7 +321,8 @@
     <label for="volume">Volume (1–100)</label>
     <input id="volume" type="number" min="1" max="100" value="50">
     <button class="small-btn" id="testSoundBtn" style="margin-top:8px">Play a test sound</button>
-    <h2 style="margin-top:22px">👤 Account</h2>
+    </div>
+    <div id="set-account" class="hidden">
     <p class="muted small" style="margin:0">{{ me.name }} · {{ me.email }}</p>
     <label for="oldPass">Current password</label><input id="oldPass" type="password" autocomplete="current-password">
     <label for="newPass">New password (at least 8 characters)</label><input id="newPass" type="password" autocomplete="new-password">
@@ -327,6 +332,7 @@
     <p class="muted small">This can't be undone. Download the Excel file first if you need the attendance.</p>
     <div class="toolbar"><button class="small-btn bad" id="delCourseBtn">Delete this course</button>
       <button class="small-btn bad" id="delAccountBtn">Delete my account</button></div>
+    </div>
   </div>
 </div>
 
@@ -377,7 +383,7 @@ async function loadCourses(selectId) {
   $("courseSel").value = courseId;
   const c = cs.find(c => c.id == courseId);
   joinCode = c.join_code;
-  $("rosterInfo").textContent = c ? `${c.students} students in this course.` : "";
+  $("rosterInfo").textContent = c ? `(${c.students} students)` : "";
   $("exportBtn").href = `/api/l/courses/${courseId}/export.xlsx`;
   await loadLectures();
 }
@@ -688,6 +694,11 @@ function renderBuilder() {
   });
 }
 $("addQBtn").onclick = () => { qDraft.push(newQuestion()); renderBuilder(); };
+function showPollTab(tab) {
+  $("pollTabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.poll === tab));
+  ["list", "new", "file"].forEach(x => $("poll-" + x).classList.toggle("hidden", x !== tab));
+}
+$("pollTabs").querySelectorAll("button").forEach(b => b.onclick = () => showPollTab(b.dataset.poll));
 $("savePollBtn").onclick = async () => {
   const questions = qDraft.map(q => {
     const filled = q.options.map((o, j) => [o.trim(), j]).filter(([o]) => o);
@@ -696,7 +707,7 @@ $("savePollBtn").onclick = async () => {
   });
   const r = await api(`/api/l/lectures/${lectureId}/polls`, { title: $("pollTitle").value, show_correct: $("pollShow").checked, questions });
   if (!r.ok) return alert(r.error);
-  qDraft = [newQuestion()]; $("pollTitle").value = ""; renderBuilder(); toast("Poll saved — launch it when you're ready"); refresh();
+  qDraft = [newQuestion()]; $("pollTitle").value = ""; renderBuilder(); toast("Poll saved. Launch it when you're ready"); showPollTab("list"); refresh();
 };
 $("importPollBtn").onclick = async () => {
   const f = $("pollFile").files[0]; if (!f) return;
@@ -721,7 +732,7 @@ function renderPolls() {
         q.options.map((o, j) => { const pct = q.total ? Math.round(100 * q.counts[j] / q.total) : 0;
           return `<div class="row small" style="margin-top:3px"><span class="grow">${esc(o)}${q.correct === j ? " ✓" : ""}</span><b>${q.counts[j]}</b></div>
                   <div class="bar" style="width:${Math.max(pct, 1)}%;${q.correct === j ? "background:var(--ok)" : ""}"></div>`; }).join("")}
-    </div>`).join("")}</div>`).join("") : '<p class="muted">No polls yet. Prepare one on the left — you can do it before the lecture.</p>';
+    </div>`).join("")}</div>`).join("") : '<p class="muted">No polls yet. Press “New poll”. You can prepare it before the lecture.</p>';
   $("pollList").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     if (b.dataset.act === "delete" && !confirm("Delete this poll and its answers?")) return;
     await api(`/api/l/polls/${b.dataset.id}`, { action: b.dataset.act }); refresh();
@@ -777,6 +788,7 @@ function renderDocs(list, items, empty) {
   $(list).innerHTML = items.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
       ${m.kind === "report" ? "🤖" : "📄"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it" : "only you"}</span>
       <button class="small-btn" data-delmat="${m.id}" style="float:right">🗑</button></summary>
+      ${m.file_name ? fileButtons(`/api/l/materials/${m.id}/file`, m.file_name) : ""}
       <div class="md small">${m.kind === "report" ? md(m.content) : `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>`}</div></details>`).join("")
     || `<p class="muted small">${empty}</p>`;
   $(list).querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
@@ -785,7 +797,8 @@ function renderDocs(list, items, empty) {
 }
 $("matBtn").onclick = async () => {
   const fd = new FormData();
-  if ($("matFile").files[0]) fd.append("file", $("matFile").files[0]); else fd.append("text", $("matText").value);
+  if ($("matFile").files[0]) fd.append("file", $("matFile").files[0]);
+  fd.append("text", $("matText").value);
   fd.append("title", $("matTitle").value); fd.append("visible", $("matVisible").checked);
   const r = await api(`/api/l/lectures/${lectureId}/materials`, fd);
   if (!r.ok) return alert(r.error);
@@ -844,8 +857,13 @@ async function openSettings() {
   $("keyMask").textContent = settings.key_set ? `(saved: ${settings.key_mask})` : "(none saved)";
   $("apiKey").value = ""; $("aiMsg").textContent = "";
   $("publicUrl").value = publicUrl; $("publicMsg").textContent = "";
-  $("settingsModal").classList.remove("hidden");
+  showSettingsTab("ai"); $("settingsModal").classList.remove("hidden");
 }
+function showSettingsTab(tab) {
+  $("setTabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.set === tab));
+  ["ai", "sound", "account"].forEach(x => $("set-" + x).classList.toggle("hidden", x !== tab));
+}
+$("setTabs").querySelectorAll("button").forEach(b => b.onclick = () => showSettingsTab(b.dataset.set));
 function chooseProvider(id, model) {
   provider = id;
   $("provs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.prov === id));
@@ -911,7 +929,7 @@ async function refresh() {
 }
 // ---------- assignments ----------
 const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-let assignments = [], editing = null;
+let assignments = [], editing = null, keptFile = null;
 function showView(view) {
   const as = view === "as";
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
@@ -936,13 +954,15 @@ async function openAssignments() {
     if (!d.open) return;
     const r = await api(`/api/l/assignments/${d.dataset.aid}`);
     const file = s => /^https:\/\/github\.com\//.test(s.filename)
-      ? `<a href="${esc(s.filename)}" target="_blank" rel="noopener noreferrer">${esc(s.filename.slice(8))}</a>` : `<bdi>${esc(s.filename)}</bdi>`;
+      ? `<a href="${esc(s.filename)}" target="_blank" rel="noopener noreferrer">${esc(s.filename.slice(8))}</a>` : `<bdi dir="ltr">${esc(s.filename)}</bdi>`;
     d.querySelector("summary + *").outerHTML = `<div>
-      <details class="small"><summary>What students were asked to do</summary><div class="md" dir="auto">${md(r.assignment.instructions)}</div></details>
+      ${r.assignment.file_name ? fileButtons(`/api/l/assignments/${r.assignment.id}/file`, r.assignment.file_name) : ""}
+      ${r.assignment.instructions ? `<details class="small"><summary>What students were asked to do</summary><div class="md" dir="auto">${md(r.assignment.instructions)}</div></details>` : ""}
       <h2 style="margin-top:12px">Who submitted</h2>
       ${r.submissions.map(s => `<details class="post"><summary><bdi>${esc(s.name)}</bdi>
         <span class="muted small">· ${fmtDate(s.submitted_at)}</span> ${s.late ? '<span class="badge warn">late</span>' : ""}</summary>
         <p class="muted small">Work: ${file(s)}</p>
+        ${s.has_file ? fileButtons(`/api/l/assignments/${r.assignment.id}/submission-file?student=${encodeURIComponent(s.student_id)}`, s.filename) : ""}
         <div class="md small" dir="auto">${s.review ? md(s.review) : '<p class="muted">No feedback yet.</p>'}</div>
         <button class="small-btn" data-compare="${esc(s.student_id)}">${s.comparison ? "⚖ Compare again" : "⚖ Compare with the class"}</button>
         <div class="md small" dir="auto">${s.comparison ? md(s.comparison) : ""}</div></details>`).join("")
@@ -974,22 +994,22 @@ function showAssignmentTab(tab, a = null) {
   $("asNote").textContent = editing ? "Work that was already submitted, and its feedback, stay as they are."
     : "Students see it on their phones right away. They submit a file or a GitHub link and get AI feedback.";
   $("asTitle").value = editing?.title || ""; $("asText").value = editing?.instructions || "";
-  $("asFile").value = $("asMsg").textContent = "";
+  $("asFile").value = $("asMsg").textContent = ""; keptFile = editing?.file_name || null;
   deadline = editing?.deadline ? new Date(editing.deadline * 1000) : null;
   $("dlTime").value = deadline ? deadline.toTimeString().slice(0, 5) : "23:59";
   showCalendar(false); renderAssignmentFile();
   if (form) $("asTitle").focus();
 }
 function renderAssignmentFile() {
-  const f = $("asFile").files[0];
-  $("asFileBtn").textContent = f ? "📎 " + f.name : "📎 Use a file instead (Word, PDF)";
-  $("asFileClear").classList.toggle("hidden", !f); $("asTextBox").classList.toggle("hidden", !!f);
+  const name = $("asFile").files[0]?.name || keptFile;  // students get this file exactly as it is
+  $("asFileBtn").textContent = name ? "📄 " + name : "📎 Attach a file (PDF, Word)";
+  $("asFileClear").classList.toggle("hidden", !name);
 }
 $("asTabs").querySelectorAll("button").forEach(b => b.onclick = () => b.dataset.as === "list" ? openAssignments() : showAssignmentTab("form"));
 $("asCancel").onclick = openAssignments;
 $("asFileBtn").onclick = () => $("asFile").click();
 $("asFile").onchange = renderAssignmentFile;
-$("asFileClear").onclick = () => { $("asFile").value = ""; renderAssignmentFile(); };
+$("asFileClear").onclick = () => { $("asFile").value = ""; keptFile = null; renderAssignmentFile(); };
 // Our own small calendar: the arrows of the browser's calendar can't be changed. Up = earlier, down = later.
 let deadline = null, month = null;
 function renderDeadline() {
@@ -1026,7 +1046,8 @@ renderDeadline();
 $("asSaveBtn").onclick = async () => {
   const fd = new FormData(), wasEditing = !!editing;
   fd.append("title", $("asTitle").value);
-  if ($("asFile").files[0]) fd.append("file", $("asFile").files[0]); else fd.append("text", $("asText").value);
+  fd.append("text", $("asText").value);
+  if ($("asFile").files[0]) fd.append("file", $("asFile").files[0]); else if (editing?.file_name && !keptFile) fd.append("remove_file", "true");
   if (deadline) fd.append("deadline", deadline.getTime() / 1000);
   $("asSaveBtn").disabled = true; $("asMsg").textContent = "";
   let r;
@@ -1034,7 +1055,8 @@ $("asSaveBtn").onclick = async () => {
   catch { r = { error: "No connection to the server. Try again" }; }
   $("asSaveBtn").disabled = false;
   if (!r.ok) { $("asMsg").textContent = r.error || "Not saved. Try again"; return; }
-  toast(wasEditing ? "Changes saved" : "Published. Students see it on their phones"); openAssignments();
+  toast((wasEditing ? "Changes saved" : "Published. Students see it on their phones")
+    + (r.ai_can_read ? "" : ". The AI can't read this file (is it a scan?), so also write the requirements as text")); openAssignments();
 };
 
 $("savePublicBtn").onclick = async () => {

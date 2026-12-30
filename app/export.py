@@ -1,4 +1,4 @@
-"""Offline spreadsheet (FR-4.11): one Excel file per course — overview, one sheet per lecture, polls, forum."""
+"""Offline spreadsheet (FR-4.11): one Excel file per course — overview, homework, one sheet per lecture, polls, forum."""
 import datetime as dt
 import io
 
@@ -24,8 +24,10 @@ def _sheet(wb, title, header, rows, status_cols=()):
     for i, h in enumerate(header, 1):
         width = max([len(str(h))] + [len(str(r[i - 1])) for r in rows if i - 1 < len(r)])
         ws.column_dimensions[get_column_letter(i)].width = min(60, width + 2)
-    for row in ws.iter_rows(min_row=2):
+    for row in ws.iter_rows():
         for c in row:
+            if c.data_type == "f":  # text that somebody wrote and starts with "=" must not run as a formula
+                c.data_type = "s"
             if c.column in status_cols and c.value in FILL:
                 c.fill = PatternFill("solid", fgColor=FILL[c.value])
     ws.freeze_panes = "A2"
@@ -33,9 +35,9 @@ def _sheet(wb, title, header, rows, status_cols=()):
 
 
 class ExcelExporter:
-    def __init__(self, courses, roster, lectures, attendance, polls, forum):
+    def __init__(self, courses, roster, lectures, attendance, polls, forum, assignments=None):
         self.courses, self.roster, self.lectures = courses, roster, lectures
-        self.attendance, self.polls, self.forum = attendance, polls, forum
+        self.attendance, self.polls, self.forum, self.assignments = attendance, polls, forum, assignments
 
     def build(self, course_id: int) -> bytes:
         wb = Workbook()
@@ -55,6 +57,14 @@ class ExcelExporter:
             rows.append([s.name, *([s.id_number] if ids else []), *st, present, late,
                          f"{round(100 * (present + late) / len(lectures))}%" if lectures else ""])
         _sheet(wb, "Overview", header, rows, status_cols=range(first, first + len(lectures)))
+
+        homework = list(reversed(self.assignments.of_course(course_id))) if self.assignments else []
+        if homework:
+            sent = [{s["student_id"]: s for s in self.assignments.submissions(a["id"])} for a in homework]
+            when = lambda s: (_fmt(s["submitted_at"]) + (" (late)" if s["late"] else "")) if s else ""
+            _sheet(wb, "Homework", [*who, *(a["title"] for a in homework), "Submitted"],
+                   [[s.name, *([s.id_number] if ids else []), *(when(by.get(s.student_id)) for by in sent),
+                     f"{sum(s.student_id in by for by in sent)} of {len(homework)}"] for s in students])
 
         poll_rows, forum_rows = [], []
         for l in lectures:

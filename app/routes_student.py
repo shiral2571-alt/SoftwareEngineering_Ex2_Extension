@@ -4,6 +4,7 @@ import hmac
 
 from flask import abort, jsonify, redirect, render_template, request, session
 
+from .files import stored_file
 from .github_link import read_link
 from .homework import review_submission
 from .llm import OfflineClient
@@ -101,8 +102,14 @@ def register(app, svc):
             checkin=window["channel"] if window else None,
             polls=svc.polls.for_student(lecture_id, s.student_id),
             forum=svc.forum.of_lecture(lecture_id, viewer_id=s.student_id),
-            materials=[{"id": m["id"], "title": m["title"], "content": m["content"]}
+            materials=[{"id": m["id"], "title": m["title"], "content": m["content"], "file_name": m["file_name"]}
                        for m in svc.materials.of_lecture(lecture_id, students_only=True)])
+
+    @app.get("/api/lecture/<int:lecture_id>/materials/<int:material_id>/file")
+    def my_material(lecture_id, material_id):
+        visible_lecture(lecture_id)
+        shared = any(m["id"] == material_id for m in svc.materials.of_lecture(lecture_id, students_only=True))
+        return stored_file(svc.materials.file(material_id) if shared else None)
 
     def report(token):
         """Check in with a code that was heard or scanned."""
@@ -171,7 +178,7 @@ def register(app, svc):
             except ValueError as e:
                 svc.assignments.save_review(*key, f"Your link was submitted, but the AI could not read it.\n\n{e}", llm.name)
                 return svc.assignments.my_submission(*key)
-        review, engine = review_submission(a["instructions"], svc.assignments.submission_text(*key), llm)
+        review, engine = review_submission(svc.assignments.for_ai(a["id"]), svc.assignments.submission_text(*key), llm)
         svc.assignments.save_review(a["id"], student.student_id, review, engine)
         return svc.assignments.my_submission(a["id"], student.student_id)
 
@@ -179,6 +186,11 @@ def register(app, svc):
     def my_assignments():
         return jsonify([a for s in svc.devices.students_on(phone())
                         for a in svc.assignments.for_student(svc.roster.courses_of(s.student_id), s.student_id)])
+
+    @app.get("/api/my/assignments/<int:assignment_id>/file")
+    def my_assignment_file(assignment_id):
+        my_assignment(assignment_id)
+        return stored_file(svc.assignments.file(assignment_id))
 
     @app.post("/api/my/assignments/<int:assignment_id>/submit")
     def submit_homework(assignment_id):
@@ -190,7 +202,8 @@ def register(app, svc):
             if link:
                 svc.assignments.submit_link(assignment_id, s.student_id, link)
             else:
-                svc.assignments.submit(assignment_id, s.student_id, f.filename, extract_text(f.filename, f.read()))
+                data = f.read()
+                svc.assignments.submit(assignment_id, s.student_id, f.filename, extract_text(f.filename, data), data)
         except ValueError as e:
             abort(400, str(e))
         return jsonify(ok=True, submission=run_review(a, s))

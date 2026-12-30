@@ -15,6 +15,7 @@ A cloud host gives the tool one fixed `https://` address: no tunnel, and the lec
 | `DB_PATH` | Where the database file is kept. It must be on a disk that survives restarts |
 | `PUBLIC_URL` | **Set it.** The site's address, e.g. `https://yourname.pythonanywhere.com`; the QR codes of all lecturers point there |
 | `SQLITE_JOURNAL` | `DELETE` when the disk is a network disk (PythonAnywhere); leave empty otherwise |
+| `MAX_DB_MB` | Stop keeping uploaded files when the database reaches this size (150 on PythonAnywhere); leave empty for no limit |
 | `BACKGROUND_JOBS` | `0` when the host doesn't allow threads (PythonAnywhere); leave empty otherwise |
 
 Run **one process** only: login limits and running jobs are kept in memory.

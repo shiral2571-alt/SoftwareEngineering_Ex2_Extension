@@ -5,6 +5,7 @@ from pathlib import Path
 
 from flask import Response, abort, g, jsonify, render_template, request, send_file
 
+from .files import stored_file
 from .ai_tools import student_summary, teaching_feedback
 from .export import ExcelExporter
 from .lectures import LectureStateError
@@ -138,7 +139,7 @@ def register(app, svc):
     @lecturer_only
     def export_xlsx(course_id):
         course = svc.courses.get(course_id) or abort(404, "Course not found")
-        data = ExcelExporter(svc.courses, svc.roster, svc.lectures, svc.attendance, svc.polls, svc.forum).build(course_id)
+        data = ExcelExporter(svc.courses, svc.roster, svc.lectures, svc.attendance, svc.polls, svc.forum, svc.assignments).build(course_id)
         return send_file(io.BytesIO(data), as_attachment=True,
                          download_name=f"{course['name']} - attendance {time.strftime('%Y-%m-%d')}.xlsx",
                          mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -307,12 +308,21 @@ def register(app, svc):
     def material_add(lecture_id):
         lecture_or_404(lecture_id)
         f = request.files.get("file")
-        title = request.form.get("title") or (f.filename if f else "Note")
-        text = uploaded_text()
-        if not text.strip():
-            abort(400, "The file or note is empty")
-        svc.materials.add(lecture_id, "file", title, text, request.form.get("visible") == "true")
+        file = (f.filename, f.read()) if f and f.filename else None
+        note = request.form.get("text", "").strip()
+        if not note and not (file and file[1]):
+            abort(400, "Choose a file or write a note")
+        title = request.form.get("title") or (file[0] if file else "Note")
+        try:
+            svc.materials.add(lecture_id, "file", title, note, request.form.get("visible") == "true", file)
+        except ValueError as e:
+            abort(400, str(e))
         return jsonify(ok=True)
+
+    @app.get("/api/l/materials/<int:material_id>/file")
+    @lecturer_only
+    def material_file(material_id):
+        return stored_file(svc.materials.file(material_id))
 
     @app.post("/api/l/materials/<int:material_id>/delete")
     @lecturer_only
@@ -375,11 +385,11 @@ def register(app, svc):
 
     # ------------------------------------------------------------------ assignments (feature 5, FR-7.16–7.21)
     def assignment_form():
-        """(title, instructions, deadline). The instructions are typed or come from a file."""
+        """(title, instructions, deadline, file). Typed instructions, a file, or both."""
         f = request.files.get("file")
-        instructions = extract_text(f.filename, f.read()) if f and f.filename else request.form.get("text", "")
         deadline = float(request.form["deadline"]) if request.form.get("deadline") else None
-        return request.form.get("title", ""), instructions, deadline
+        file = (f.filename, f.read()) if f and f.filename else None
+        return request.form.get("title", ""), request.form.get("text", ""), deadline, file
 
     @app.get("/api/l/courses/<int:course_id>/assignments")
     @lecturer_only
@@ -390,24 +400,35 @@ def register(app, svc):
     @lecturer_only
     def assignment_create(course_id):
         try:
-            return jsonify(ok=True, id=svc.assignments.create(course_id, *assignment_form()))
+            aid = svc.assignments.create(course_id, *assignment_form())
         except ValueError as e:
             abort(400, str(e))
+        return jsonify(ok=True, id=aid, ai_can_read=svc.assignments.ai_can_read(aid))
 
     @app.post("/api/l/assignments/<int:assignment_id>")
     @lecturer_only
     def assignment_update(assignment_id):
         try:
-            svc.assignments.update(assignment_id, *assignment_form())
+            svc.assignments.update(assignment_id, *assignment_form(), request.form.get("remove_file") == "true")
         except ValueError as e:
             abort(400, str(e))
-        return jsonify(ok=True)
+        return jsonify(ok=True, ai_can_read=svc.assignments.ai_can_read(assignment_id))
+
+    @app.get("/api/l/assignments/<int:assignment_id>/file")
+    @lecturer_only
+    def assignment_download(assignment_id):
+        return stored_file(svc.assignments.file(assignment_id))
 
     @app.get("/api/l/assignments/<int:assignment_id>")
     @lecturer_only
     def assignment_detail(assignment_id):
         a = svc.assignments.get(assignment_id) or abort(404, "Assignment not found")
         return jsonify(assignment=a, submissions=svc.assignments.submissions(assignment_id))
+
+    @app.get("/api/l/assignments/<int:assignment_id>/submission-file")
+    @lecturer_only
+    def submission_file(assignment_id):
+        return stored_file(svc.assignments.submitted_file(assignment_id, request.args.get("student", "")))
 
     @app.post("/api/l/assignments/<int:assignment_id>/compare")
     @lecturer_only

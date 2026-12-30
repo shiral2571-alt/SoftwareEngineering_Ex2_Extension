@@ -20,7 +20,7 @@ import sqlite3
 
 from .roster import key_for_name, new_join_code, student_key
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS courses (
@@ -323,7 +323,29 @@ def _from_6(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE submissions ADD COLUMN lecturer_comparison TEXT")  # the lecturer did; the student doesn't see it
 
 
-STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6}
+def _from_7(conn: sqlite3.Connection) -> None:
+    conn.execute("ALTER TABLE assignments ADD COLUMN file_name TEXT")  # NULL = the assignment is only typed text
+    conn.execute("""CREATE TABLE assignment_files (
+        assignment_id INTEGER PRIMARY KEY REFERENCES assignments(id) ON DELETE CASCADE,
+        data          BLOB NOT NULL,       -- the lecturer's file, exactly as it was uploaded
+        text          TEXT NOT NULL        -- only for the AI; '' = it can't be read (a scan)
+    )""")
+    conn.execute("""CREATE TABLE submission_files (
+        assignment_id INTEGER NOT NULL,
+        student_id    TEXT NOT NULL,
+        data          BLOB NOT NULL,       -- the student's file, exactly as it was submitted
+        PRIMARY KEY (assignment_id, student_id),
+        FOREIGN KEY (assignment_id, student_id) REFERENCES submissions(assignment_id, student_id)
+            ON DELETE CASCADE ON UPDATE CASCADE
+    )""")
+    conn.execute("ALTER TABLE materials ADD COLUMN file_name TEXT")    # NULL = only a written note
+    conn.execute("""CREATE TABLE material_files (
+        material_id INTEGER PRIMARY KEY REFERENCES materials(id) ON DELETE CASCADE,
+        data        BLOB NOT NULL
+    )""")
+
+
+STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6, 7: _from_7}
 
 
 def upgrade(conn: sqlite3.Connection) -> None:

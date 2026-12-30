@@ -54,6 +54,12 @@ class Database:
     def execute(self, sql: str, params=()) -> sqlite3.Cursor:
         return self.connection.execute(sql, params)
 
+    def has_room(self, size: int) -> bool:
+        """Uploaded files are kept in the database. MAX_DB_MB keeps them from filling a small cloud disk."""
+        limit = int(os.environ.get("MAX_DB_MB") or 0) * 1024 * 1024
+        pragma = lambda name: self.execute(f"PRAGMA {name}").fetchone()[0]
+        return not limit or (pragma("page_count") - pragma("freelist_count")) * pragma("page_size") + size < limit
+
     @contextmanager
     def transaction(self):
         """Several statements that must succeed or fail together."""

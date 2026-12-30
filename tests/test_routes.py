@@ -357,3 +357,97 @@ def test_comparing_only_when_the_button_is_pressed(app, lecturer):
     compare = lambda who, **data: who.post(f"/api/l/assignments/{aid}/compare", json=data)
     assert "אין למי להשוות" in compare(lecturer, student_id=row["student_id"]).json["comparison"]
     assert compare(lecturer, student_id="nobody").status_code == 400 and compare(noa).status_code == 401
+
+
+SCAN = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF"  # a PDF without any text
+
+
+def test_an_assignment_file_reaches_students_as_it_is(app, lecturer):
+    base = f"/api/l/courses/{course_id(lecturer)}/assignments"
+    send = lambda url, name=None, data=b"", **form: lecturer.post(
+        url, data=form | ({"file": (io.BytesIO(data), name)} if name else {}))
+    made = send(base, "מטלה 1.pdf", SCAN, title="HW").json
+    assert made["ok"] and made["ai_can_read"] is False  # a scan is allowed, and the lecturer is told
+    noa, url = phone(app, "Noa Levi"), f"/api/my/assignments/{made['id']}/file"
+    seen = noa.get("/api/my/assignments").json[0]
+    assert (seen["file_name"], seen["instructions"]) == ("מטלה 1.pdf", "")  # nothing is extracted for the student
+    got = noa.get(url)
+    assert got.data == SCAN and got.mimetype == "application/pdf" and "inline" in got.headers["Content-Disposition"]
+    assert phone_without_class(app).get(url).status_code == 401
+    assert app.test_client().get(f"/api/l/assignments/{made['id']}/file").status_code == 401
+    edit = f"/api/l/assignments/{made['id']}"
+    assert send(edit, title="HW 2", text="").json["ok"] and noa.get(url).data == SCAN  # the file stays
+    assert send(edit, title="HW 2", remove_file="true").status_code == 400            # nothing would be left
+    assert send(edit, "task.txt", b"Write a queue", title="HW 2").json["ai_can_read"]
+    assert "attachment" in noa.get(url).headers["Content-Disposition"]
+    assert send(edit, title="HW 2", text="typed", remove_file="true").json["ok"] and noa.get(url).status_code == 404
+    for name, data in (("page.html", b"<script>"), ("fake.pdf", b"<script>")):
+        assert send(base, name, data, title="X").status_code == 400
+
+
+def phone_without_class(app):
+    return app.test_client()
+
+
+def test_the_ai_gets_the_text_of_the_file(app, lecturer):
+    hw = app.extensions["services"].assignments
+    cid = course_id(lecturer)
+    both = hw.create(cid, "A", "Be brief", file=("task.txt", b"Write a queue"))
+    assert hw.for_ai(both) == "Be brief\n\nWrite a queue"
+    assert "לא יכול לקרוא את קובץ המטלה" in hw.for_ai(hw.create(cid, "B", "", file=("scan.pdf", SCAN)))
+
+
+def test_the_lecturer_opens_the_file_a_student_submitted(app, lecturer):
+    aid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/assignments", data={"title": "HW", "text": "task"}).json["id"]
+    noa = phone(app, "Noa Levi")
+    submit = lambda name, data: noa.post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(data), name)})
+    submit("work.py", b"print(1)")
+    row = lambda: lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]
+    url = f"/api/l/assignments/{aid}/submission-file?student={row()['student_id']}"
+    assert row()["has_file"] and lecturer.get(url).data == b"print(1)"
+    assert "attachment" in lecturer.get(url).headers["Content-Disposition"]  # code never runs as a page
+    assert noa.get(url).status_code == 401
+    submit("work.py", b"print(2)")
+    assert lecturer.get(url).data == b"print(2)"
+    noa.post(f"/api/my/assignments/{aid}/submit", data={"link": "github.com/noa/hw"})
+    assert not row()["has_file"] and lecturer.get(url).status_code == 404
+
+
+def test_material_files_are_shared_as_they_are(app, lecturer):
+    lid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/lectures", json={"title": "L"}).json["id"]
+    lecturer.post(f"/api/l/lectures/{lid}/state", json={"action": "open"})
+    add = lambda name, data=b"%PDF-1.4 x", visible="true": lecturer.post(
+        f"/api/l/lectures/{lid}/materials", data={"file": (io.BytesIO(data), name), "text": "", "visible": visible})
+    assert add("slides.pdf").json["ok"] and add("private.pdf", visible="false").json["ok"]
+    assert add("page.html").status_code == 400
+    noa = phone(app, "Noa Levi")
+    shared = noa.get(f"/api/lecture/{lid}").json["materials"]
+    assert [m["file_name"] for m in shared] == ["slides.pdf"]
+    url = lambda mid: f"/api/lecture/{lid}/materials/{mid}/file"
+    assert noa.get(url(shared[0]["id"])).data == b"%PDF-1.4 x"
+    assert "inline" in noa.get(url(shared[0]["id"])).headers["Content-Disposition"]
+    assert "attachment" in noa.get(url(shared[0]["id"]) + "?download=1").headers["Content-Disposition"]
+    hidden = next(m["id"] for m in lecturer.get(f"/api/l/lectures/{lid}").json["materials"] if m["file_name"] == "private.pdf")
+    assert noa.get(url(hidden)).status_code == 404 and lecturer.get(f"/api/l/materials/{hidden}/file").status_code == 200
+    assert app.test_client().get(url(shared[0]["id"])).status_code in (401, 404)
+
+
+def test_a_full_server_still_accepts_work(app, lecturer, monkeypatch):
+    aid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/assignments", data={"title": "HW", "text": "task"}).json["id"]
+    noa = phone(app, "Noa Levi")
+    monkeypatch.setattr(type(app.extensions["services"].db), "has_room", lambda self, size: False)
+    assert noa.post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(b"work"), "w.txt")}).json["ok"]
+    assert not lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]["has_file"]
+    full = lecturer.post(f"/api/l/assignments/{aid}", data={"title": "HW", "file": (io.BytesIO(b"task"), "t.txt")})
+    assert full.status_code == 400 and "no room" in full.json["error"]
+
+
+def test_homework_in_the_excel_file(app, lecturer):
+    from openpyxl import load_workbook
+    cid = course_id(lecturer)
+    aid = lecturer.post(f"/api/l/courses/{cid}/assignments", data={"title": "=HW", "text": "task", "deadline": "1"}).json["id"]
+    phone(app, "Noa Levi").post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(b"work"), "w.txt")})
+    sheet = load_workbook(io.BytesIO(lecturer.get(f"/api/l/courses/{cid}/export.xlsx").data))["Homework"]
+    rows = {r[0]: r for r in sheet.iter_rows(values_only=True)}
+    assert rows["Noa Levi"][-1] == "1 of 1" and "(late)" in rows["Noa Levi"][-2]
+    assert sheet.cell(1, len(rows["Name"]) - 1).data_type == "s"  # "=HW" is text, not a formula

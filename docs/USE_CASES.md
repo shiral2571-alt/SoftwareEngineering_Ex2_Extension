@@ -130,11 +130,11 @@ flowchart LR
 
 ## UC-14 Submit homework and get a review (student)
 **Story:** *As a student, I want feedback on my homework before the lecturer grades it, and to know how my work compares with the class, without seeing anyone else's work.*
-1. The lecturer publishes an assignment in the course, with an optional deadline (**📝 Assignments → + New assignment**), and can edit it later.
-2. The student opens **📝 Homework** on the phone, reads the assignment and uploads their work (Word, PDF, text or code) or pastes a GitHub link, of any size.
+1. The lecturer publishes an assignment in the course (text, a file or both), with an optional deadline (**📝 Assignments → + New assignment**), and can edit it later.
+2. The student opens **📝 Homework** on the phone, reads the assignment (its file opens or downloads as it is) and uploads their work (Word, PDF, text or code) or pastes a GitHub link, of any size.
 3. The AI receives the assignment and this work. Only when somebody presses **Compare**, it also gets up to 5 recent submissions of others, without names.
 4. The student gets a review in Hebrew: meeting the requirements, strengths, and what to improve. **Compare with the class** is a separate button, for the student and for the lecturer.
-5. The lecturer sees all submissions with their dates, late flags and reviews.
+5. The lecturer sees all submissions with their dates, late flags and reviews, and opens the submitted files.
 
 **Alternatives:**
 - Submitting again replaces the work and shows the new date (FR-7.20).

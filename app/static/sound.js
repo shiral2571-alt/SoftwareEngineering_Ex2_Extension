@@ -95,6 +95,13 @@ function md(text) {
   return html + (inList ? "</ul>" : "");
 }
 
+// PDFs and pictures open in a new tab; every file can be downloaded.
+function fileButtons(url, name) {
+  const mark = url.includes("?") ? "&" : "?";
+  return `<p class="toolbar">${/\.(pdf|png|jpe?g)$/i.test(name) ? `<a class="btn small-btn" href="${esc(url)}" target="_blank" rel="noopener">📄 Open</a>` : ""}
+    <a class="btn small-btn" href="${esc(url + mark)}download=1">⬇ Download <bdi dir="ltr">${esc(name)}</bdi></a></p>`;
+}
+
 async function api(url, body) {
   const opts = body === undefined ? {} :
     body instanceof FormData ? { method: "POST", body } :

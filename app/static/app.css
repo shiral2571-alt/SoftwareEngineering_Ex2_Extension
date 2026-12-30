@@ -89,3 +89,5 @@ tr.removed input { text-decoration:line-through; opacity:.5; }
 .views { border-bottom:1px solid var(--line); padding-bottom:12px; }
 body { overflow-wrap:anywhere; }
 .md p, .md h3, .md li { unicode-bidi:plaintext; text-align:start; }
+label.check { display:flex; align-items:center; gap:8px; color:var(--fg); } label.check input { width:auto; flex:none; }
+#courseList > summary { cursor:pointer; }

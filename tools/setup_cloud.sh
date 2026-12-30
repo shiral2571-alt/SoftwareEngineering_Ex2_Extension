@@ -30,6 +30,7 @@ import sys
 
 os.environ["PUBLIC_URL"] = "https://$domain"
 os.environ["DB_PATH"] = r"$DATA"
+os.environ["MAX_DB_MB"] = "150"            # the free disk is 512 MB, and an update also keeps a copy
 os.environ["SQLITE_JOURNAL"] = "DELETE"   # the disk is a network disk
 os.environ["BACKGROUND_JOBS"] = "0"       # threads are not allowed here
 sys.path[:0] = [r"$APP", r"$packages"]

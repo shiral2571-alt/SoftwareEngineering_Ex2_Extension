@@ -72,16 +72,39 @@ class LectureService:
             (*course_ids, DRAFT))]
 
 
+MATERIAL_FILES = (".pdf", ".pptx", ".ppt", ".docx", ".xlsx", ".png", ".jpg", ".jpeg", ".txt", ".md", ".csv", ".vtt", ".srt",
+                  ".py", ".java", ".js")
+MAX_MATERIAL_BYTES = 20 * 1024 * 1024
+
+
 class MaterialService:
     """Files, notes and AI reports attached to a lecture (FR-3.5, FR-7.12)."""
 
     def __init__(self, db: sqlite3.Connection, clock=time.time):
         self.db, self.clock = db, clock
 
-    def add(self, lecture_id: int, kind: str, title: str, content: str, visible: bool = False) -> int:
-        return self.db.execute(
-            "INSERT INTO materials(lecture_id, kind, title, content, visible_to_students, at) VALUES (?, ?, ?, ?, ?, ?)",
-            (lecture_id, kind, title.strip() or "Untitled", content, int(visible), self.clock())).lastrowid
+    def add(self, lecture_id: int, kind: str, title: str, content: str, visible: bool = False,
+            file: tuple[str, bytes] | None = None) -> int:
+        if file and not file[0].lower().endswith(MATERIAL_FILES):
+            raise ValueError("This type of file can't be shared. Use PDF, PowerPoint, Word, Excel, a picture, text or code")
+        if file and len(file[1]) > MAX_MATERIAL_BYTES:
+            raise ValueError("The file is larger than 20 MB. Share a link to it in a note")
+        if file and not self.db.has_room(len(file[1])):
+            raise ValueError("The server has no room for more files. Delete old ones first")
+        with self.db.transaction():
+            mid = self.db.execute(
+                "INSERT INTO materials(lecture_id, kind, title, content, visible_to_students, at, file_name) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", (lecture_id, kind, title.strip() or "Untitled", content, int(visible),
+                                                self.clock(), file[0][-200:] if file else None)).lastrowid
+            if file:
+                self.db.execute("INSERT INTO material_files(material_id, data) VALUES (?, ?)", (mid, file[1]))
+        return mid
+
+    def file(self, material_id: int) -> tuple[str, bytes] | None:
+        """(name, content), exactly as it was uploaded."""
+        r = self.db.execute("SELECT m.file_name, f.data FROM material_files f JOIN materials m ON m.id = f.material_id "
+                            "WHERE m.id = ?", (material_id,)).fetchone()
+        return (r["file_name"], r["data"]) if r else None
 
     def of_lecture(self, lecture_id: int, students_only: bool = False) -> list[dict]:
         sql = "SELECT * FROM materials WHERE lecture_id = ?" + (" AND visible_to_students = 1" if students_only else "")

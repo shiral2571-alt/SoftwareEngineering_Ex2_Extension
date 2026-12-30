@@ -51,7 +51,8 @@
     <div class="card" style="margin-top:8px">
       <h2 id="hwTitle"></h2>
       <p class="small muted" id="hwMeta"></p>
-      <details><summary class="small">The assignment</summary><div class="md small" id="hwInstr"></div></details>
+      <div class="hidden" id="hwFileBtns"><a class="btn" id="hwFileLink" target="_blank" rel="noopener"></a> <a class="btn" id="hwFileDown">⬇ Download</a></div>
+      <details id="hwText" style="margin-top:8px"><summary class="small">The assignment</summary><div class="md small" id="hwInstr"></div></details>
     </div>
     <div class="card">
       <b id="hwStatus"></b>
@@ -188,7 +189,7 @@ const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digi
 let assignments = [], hwId = null;
 function renderHomeworkList(list) {
   assignments = list;
-  const key = JSON.stringify(list.map(a => [a.id, a.title, a.deadline, a.instructions, a.submission?.submitted_at]));
+  const key = JSON.stringify(list.map(a => [a.id, a.title, a.deadline, a.instructions, a.file_name, a.submission?.submitted_at]));
   if (key === renderHomeworkList.last) return;  // the home screen refreshes every 3 s
   renderHomeworkList.last = key;
   $("hwCards").innerHTML = list.length ? list.map(a => `<button class="card lec-item" data-hw="${a.id}">
@@ -205,6 +206,9 @@ function openHomework(id) {
   $("hwTitle").textContent = a.title;
   $("hwMeta").innerHTML = `<bdi>${esc(a.course)}</bdi>${a.deadline ? " · due " + fmtDate(a.deadline) : " · no deadline"}`;
   $("hwInstr").innerHTML = md(a.instructions);
+  $("hwText").classList.toggle("hidden", !a.instructions); $("hwText").open = !a.file_name;
+  $("hwFileBtns").classList.toggle("hidden", !a.file_name);
+  $("hwFileLink").href = `/api/my/assignments/${a.id}/file`; $("hwFileDown").href = `/api/my/assignments/${a.id}/file?download=1`; $("hwFileLink").textContent = "📄 " + (a.file_name || "");
   $("hwFile").value = ""; $("hwLink").value = a.submission?.filename.startsWith("https://github.com/") ? a.submission.filename : "";
   chooseKind($("hwLink").value ? "link" : "file");
   showSubmission(a.submission);
@@ -261,7 +265,8 @@ function renderMaterials(materials) {
   lastMaterials = key;
   const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.id));
   $("matList").innerHTML = materials.length ? materials.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}>
-      <summary>📄 ${esc(m.title)}</summary><div class="md small">${md(m.content)}</div></details>`).join("")
+      <summary>📄 <bdi dir="ltr">${esc(m.title)}</bdi></summary>${m.file_name ? fileButtons(`/api/lecture/${lectureId}/materials/${m.id}/file`, m.file_name) : ""}
+      <div class="md small">${md(m.content)}</div></details>`).join("")
     : '<p class="muted">Nothing shared yet.</p>';
 }
 
