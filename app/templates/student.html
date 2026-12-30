@@ -55,8 +55,13 @@
     </div>
     <div class="card">
       <b id="hwStatus"></b>
-      <label for="hwFile">Your work (Word, PDF, text or code)</label>
-      <input type="file" id="hwFile" accept=".docx,.pdf,.txt,.md,.py,.java,.js,.ts,.c,.cpp,.cs,.html,.css,.sql,.kt,.go,.rb,.php">
+      <div class="tabs" id="hwKinds" style="margin:10px 0 0">
+        <button data-kind="file" aria-pressed="true">📎 File</button><button data-kind="link" aria-pressed="false">🔗 GitHub link</button></div>
+      <div id="hwLinkBox" class="hidden"><label for="hwLink">Link to a public project, folder or file</label>
+        <input id="hwLink" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/name/project">
+        <p class="small muted" style="margin:4px 0 0">We copy your code now. If you change it on GitHub, submit again.</p></div>
+      <div id="hwFileBox"><label for="hwFile">Your work (Word, PDF, text or code)</label>
+      <input type="file" id="hwFile" accept=".docx,.pdf,.txt,.md,.py,.java,.js,.ts,.c,.cpp,.cs,.html,.css,.sql,.kt,.go,.rb,.php"></div>
       <button class="primary big" id="hwSubmitBtn" style="margin-top:8px">Submit and get feedback</button>
       <p class="small muted">The AI sees the assignment, your work and a few other submissions from your class (anonymous)
         to compare in general terms. It never shows you anyone else's work.</p>
@@ -143,7 +148,7 @@ async function home() {
   $("lecView").classList.add("hidden"); $("homeView").classList.remove("hidden");
   $("lecCards").innerHTML = s.lectures.map(l => `<button class="card lec-item" data-id="${l.id}">
       <div class="row"><b class="grow">${esc(l.title)}</b><span class="state ${l.state}">${l.state}</span></div>
-      <div class="small muted">${esc(l.course)} · <span class="${STATUS[l.status][1]}">${STATUS[l.status][0]}</span>
+      <div class="small muted"><bdi>${esc(l.course)}</bdi> · <span class="${STATUS[l.status][1]}">${STATUS[l.status][0]}</span>
       ${l.checkin ? ' · <b class="ok">check-in is open!</b>' : ""}</div></button>`).join("")
     || '<p class="muted card">No lectures yet. When your lecturer opens one, it appears here.</p>';
   $("lecCards").querySelectorAll(".lec-item").forEach(b => b.onclick = () => openLecture(+b.dataset.id));
@@ -179,12 +184,12 @@ const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digi
 let assignments = [], hwId = null;
 function renderHomeworkList(list) {
   assignments = list;
-  const key = JSON.stringify(list.map(a => [a.id, a.submission?.submitted_at]));
+  const key = JSON.stringify(list.map(a => [a.id, a.title, a.deadline, a.instructions, a.submission?.submitted_at]));
   if (key === renderHomeworkList.last) return;  // the home screen refreshes every 3 s
   renderHomeworkList.last = key;
   $("hwCards").innerHTML = list.length ? list.map(a => `<button class="card lec-item" data-hw="${a.id}">
       <b>${esc(a.title)}</b>
-      <div class="small muted">${esc(a.course)}${a.deadline ? ` · due ${fmtDate(a.deadline)}` : ""}</div>
+      <div class="small muted"><bdi>${esc(a.course)}</bdi>${a.deadline ? ` · due ${fmtDate(a.deadline)}` : ""}</div>
       <div class="small ${a.submission ? "ok" : "muted"}">${a.submission ? `✓ Last submitted ${fmtDate(a.submission.submitted_at)}${a.submission.late ? " (late)" : ""}` : "Not submitted yet"}</div>
     </button>`).join("") : '<p class="muted small">No homework yet.</p>';
   $("hwCards").querySelectorAll("[data-hw]").forEach(b => b.onclick = () => openHomework(+b.dataset.hw));
@@ -194,9 +199,10 @@ function openHomework(id) {
   const a = assignments.find(x => x.id === id);
   $("homeView").classList.add("hidden"); $("lecView").classList.add("hidden"); $("hwView").classList.remove("hidden");
   $("hwTitle").textContent = a.title;
-  $("hwMeta").textContent = `${a.course}${a.deadline ? " · due " + fmtDate(a.deadline) : " · no deadline"}`;
+  $("hwMeta").innerHTML = `<bdi>${esc(a.course)}</bdi>${a.deadline ? " · due " + fmtDate(a.deadline) : " · no deadline"}`;
   $("hwInstr").innerHTML = md(a.instructions);
-  $("hwFile").value = "";
+  $("hwFile").value = ""; $("hwLink").value = a.submission?.filename.startsWith("https://github.com/") ? a.submission.filename : "";
+  chooseKind($("hwLink").value ? "link" : "file");
   showSubmission(a.submission);
 }
 function showSubmission(s) {
@@ -215,9 +221,17 @@ async function hwSend(path, body) {
   const a = assignments.find(x => x.id === hwId); if (a) a.submission = r.submission;
   renderHomeworkList.last = null; showSubmission(r.submission); toast("✅ Submitted");
 }
+let hwKind = "file";
+function chooseKind(kind) {
+  hwKind = kind;
+  $("hwKinds").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
+  $("hwLinkBox").classList.toggle("hidden", kind !== "link"); $("hwFileBox").classList.toggle("hidden", kind !== "file");
+}
+$("hwKinds").querySelectorAll("button").forEach(b => b.onclick = () => chooseKind(b.dataset.kind));
 $("hwSubmitBtn").onclick = () => {
-  const f = $("hwFile").files[0]; if (!f) return toast("Choose your file first");
-  const fd = new FormData(); fd.append("file", f);
+  const fd = new FormData(), link = $("hwLink").value.trim(), f = $("hwFile").files[0];
+  if (hwKind === "link") { if (!link) return toast("Paste your link first"); fd.append("link", link); }
+  else { if (!f) return toast("Choose your file first"); fd.append("file", f); }
   hwSend(`/api/my/assignments/${hwId}/submit`, fd);
 };
 $("hwAgainBtn").onclick = () => hwSend(`/api/my/assignments/${hwId}/review`, {});
@@ -332,7 +346,7 @@ const postKeys = (() => { try { return JSON.parse(localStorage.getItem("postKeys
 const savePostKeys = () => { try { localStorage.setItem("postKeys", JSON.stringify(postKeys)); } catch {} };
 function renderForum(posts) {
   $("forumList").innerHTML = posts.length ? posts.map(p => `<div class="post">
-    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? '<b class="ok">🎓 Lecturer</b>' : esc(p.author) + (p.mine || postKeys[p.id] ? " (you)" : "")}</span>
+    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? '<b class="ok">🎓 Lecturer</b>' : `<bdi>${esc(p.author)}</bdi>` + (p.mine || postKeys[p.id] ? " (you)" : "")}</span>
       <button class="vote" data-vote="${p.id}" aria-pressed="${p.upvoted}" title="Me too">👍 ${p.votes}</button>
       ${p.mine || postKeys[p.id] ? `<button class="small-btn" data-delpost="${p.id}" aria-label="Delete my post" title="Delete my post">🗑</button>` : ""}</div>
     <div>${esc(p.text)}</div>

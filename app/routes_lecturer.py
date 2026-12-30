@@ -374,6 +374,13 @@ def register(app, svc):
         return jsonify(ok=True, **out)
 
     # ------------------------------------------------------------------ assignments (feature 5, FR-7.16–7.21)
+    def assignment_form():
+        """(title, instructions, deadline). The instructions are typed or come from a file."""
+        f = request.files.get("file")
+        instructions = extract_text(f.filename, f.read()) if f and f.filename else request.form.get("text", "")
+        deadline = float(request.form["deadline"]) if request.form.get("deadline") else None
+        return request.form.get("title", ""), instructions, deadline
+
     @app.get("/api/l/courses/<int:course_id>/assignments")
     @lecturer_only
     def assignments_list(course_id):
@@ -382,14 +389,19 @@ def register(app, svc):
     @app.post("/api/l/courses/<int:course_id>/assignments")
     @lecturer_only
     def assignment_create(course_id):
-        f = request.files.get("file")
         try:
-            instructions = extract_text(f.filename, f.read()) if f and f.filename else request.form.get("text", "")
-            deadline = float(request.form["deadline"]) if request.form.get("deadline") else None
-            aid = svc.assignments.create(course_id, request.form.get("title", ""), instructions, deadline)
+            return jsonify(ok=True, id=svc.assignments.create(course_id, *assignment_form()))
         except ValueError as e:
             abort(400, str(e))
-        return jsonify(ok=True, id=aid)
+
+    @app.post("/api/l/assignments/<int:assignment_id>")
+    @lecturer_only
+    def assignment_update(assignment_id):
+        try:
+            svc.assignments.update(assignment_id, *assignment_form())
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True)
 
     @app.get("/api/l/assignments/<int:assignment_id>")
     @lecturer_only

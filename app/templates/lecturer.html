@@ -69,9 +69,12 @@
     <span class="grow" style="flex:1"></span>
     <button id="joinQrBtn">📱 Join QR</button>
     <a class="btn" id="exportBtn" href="#">⬇ Excel</a>
-    <button id="assignBtn">📝 Assignments</button>
     <button id="settingsBtn">⚙ Settings</button>
     <button class="small-btn" id="logoutBtn">Sign out</button>
+  </div>
+  <div class="tabs views" id="views">
+    <button data-view="lec" aria-selected="true">🎓 Lectures</button>
+    <button data-view="as">📝 Assignments</button>
   </div>
 
   <!-- The first course: one name, one paste -->
@@ -98,6 +101,38 @@
       <li id="st3"><b>3. Students join</b><br>Press “Join QR”. They scan it and type their ID number.</li>
       <li id="st4"><b>4. Check in</b><br>Press “Start check-in” and watch the list fill.</li>
     </ol>
+  </section>
+
+  <!-- Assignments (feature 5): students submit, and each gets an AI review that also compares with the class -->
+  <section id="asView" class="card hidden">
+    <div class="tabs" id="asTabs">
+      <button data-as="list" aria-selected="true">📋 All assignments</button>
+      <button data-as="form"></button>
+    </div>
+    <div id="asList"></div>
+    <div id="asForm" class="hidden" style="max-width:640px">
+      <h2 id="asFormTitle"></h2>
+      <label for="asTitle"><b>1. Title</b></label>
+      <input id="asTitle" dir="auto" placeholder="e.g. Homework 3">
+      <div id="asTextBox"><label for="asText"><b>2. What should students do?</b></label>
+        <textarea id="asText" rows="6" dir="auto"></textarea></div>
+      <input type="file" id="asFile" class="hidden" accept=".docx,.pdf,.txt,.md">
+      <div class="toolbar" style="margin-top:6px"><button class="small-btn" id="asFileBtn"></button>
+        <button class="link small hidden" id="asFileClear">Remove file</button></div>
+      <label><b>3. Deadline</b> (optional)</label>
+      <div class="toolbar"><button class="small-btn" id="dlBtn" aria-expanded="false"></button>
+        <button class="link small hidden" id="dlClear">Remove deadline</button></div>
+      <div id="dlCal" class="cal hidden">
+        <div class="row"><b class="grow" id="dlMonth" aria-live="polite"></b>
+          <button class="small-btn" id="dlPrev" title="Previous month" aria-label="Previous month">↑</button>
+          <button class="small-btn" id="dlNext" title="Next month" aria-label="Next month">↓</button></div>
+        <div class="days" id="dlDays"></div>
+        <div class="row"><label for="dlTime" style="margin:0">Time</label><input id="dlTime" type="time" value="23:59" style="width:auto"></div>
+      </div>
+      <p class="muted small" id="asNote"></p>
+      <p class="small bad" id="asMsg" role="alert"></p>
+      <div class="toolbar"><button class="primary" id="asSaveBtn"></button><button id="asCancel">Cancel</button></div>
+    </div>
   </section>
 
   <div class="layout" id="layout">
@@ -309,35 +344,6 @@
   </div>
 </div>
 
-<!-- Assignments (feature 5): students submit, and each gets an AI review that also compares with the class -->
-<div id="assignModal" class="modal hidden">
-  <div class="card" style="width:min(760px,100%)">
-    <div class="row"><h2 class="grow" style="margin:0">📝 Assignments — <span id="assignCourse"></span></h2><button class="small-btn" id="assignClose">✕</button></div>
-    <p class="muted small">Students submit from their phone and get an AI review that sees the assignment and compares their
-      work with up to 5 other submissions, in general terms only. Works for code and for written work (Word, PDF).</p>
-    <div class="qbox">
-      <b>New assignment</b>
-      <input id="asTitle" placeholder="Title, e.g. HW3 – The French Revolution" style="margin-top:6px">
-      <label for="asFile">The assignment itself (Word, PDF or text) — or paste it below</label>
-      <input type="file" id="asFile" accept=".docx,.pdf,.txt,.md">
-      <textarea id="asText" rows="3" placeholder="…or paste the assignment and its requirements / rubric" style="margin-top:6px"></textarea>
-      <label id="dlLabel">Deadline (optional)</label>
-      <div class="toolbar"><button class="small-btn" id="dlBtn" aria-labelledby="dlLabel dlBtn" aria-expanded="false"></button>
-        <button class="link small hidden" id="dlClear">Remove</button></div>
-      <div id="dlCal" class="cal hidden">
-        <div class="row"><b class="grow" id="dlMonth" aria-live="polite"></b>
-          <button class="small-btn" id="dlPrev" title="Previous month" aria-label="Previous month">↑</button>
-          <button class="small-btn" id="dlNext" title="Next month" aria-label="Next month">↓</button></div>
-        <div class="days" id="dlDays"></div>
-        <div class="row"><label for="dlTime" style="margin:0">Time</label><input id="dlTime" type="time" value="23:59" style="width:auto"></div>
-      </div>
-      <button class="primary" id="asCreateBtn" style="margin-top:8px">Publish assignment</button>
-      <p class="small bad" id="asMsg"></p>
-    </div>
-    <div id="asList"></div>
-  </div>
-</div>
-
 <div id="overlay" class="overlay hidden">
   <b id="ovTitle" style="font-size:clamp(18px,3vw,36px)"></b>
   <div id="ovQr"></div>
@@ -375,13 +381,20 @@ async function loadCourses(selectId) {
   $("exportBtn").href = `/api/l/courses/${courseId}/export.xlsx`;
   await loadLectures();
 }
-$("courseSel").onchange = () => { prefs.courseId = +$("courseSel").value; savePrefs(); lectureId = null; loadCourses(prefs.courseId); };
+$("courseSel").onchange = async () => {
+  const inAssignments = !$("asView").classList.contains("hidden");
+  prefs.courseId = +$("courseSel").value; savePrefs(); lectureId = null;
+  await loadCourses(prefs.courseId);
+  if (inAssignments) showView("as");
+};
 // The first course and every later one use the same form.
 function showCourseForm(on, first) {
   $("courseForm").classList.toggle("hidden", !on);
   $("layout").classList.toggle("hidden", on);
+  $("asView").classList.add("hidden");
+  $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === "lec"));
   if (on) $("startCard").classList.add("hidden");
-  ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "assignBtn"].forEach(id => $(id).classList.toggle("hidden", on));
+  ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "views"].forEach(id => $(id).classList.toggle("hidden", on));
   $("courseFormTitle").textContent = first ? "Create your first course" : "New course";
   $("cCancel").classList.toggle("hidden", first);
 }
@@ -437,7 +450,7 @@ function renderStart() {
   const lec = L?.lecture, joined = L?.rows?.some(r => r.registered), checked = L?.rows?.some(r => r.method === "sound" || r.method === "qr");
   const done = [!!lec, !!lec && lec.state !== "draft", !!joined, !!checked], next = done.indexOf(false);
   if (next < 0 && !prefs.startHidden) { prefs.startHidden = true; savePrefs(); }
-  $("startCard").classList.toggle("hidden", !!prefs.startHidden || !$("courseForm").classList.contains("hidden"));
+  $("startCard").classList.toggle("hidden", !!prefs.startHidden || $("layout").classList.contains("hidden"));
   done.forEach((d, i) => $("st" + (i + 1)).className = d ? "done" : i === next ? "next" : "");
 }
 $("startHide").onclick = () => { prefs.startHidden = true; savePrefs(); renderStart(); };
@@ -724,7 +737,7 @@ function renderForum() {
   const typed = {};  // keep half-written replies across the 2.5 s refresh
   $("forumList").querySelectorAll("[data-replyin]").forEach(i => { if (i.value) typed[i.dataset.replyin] = i.value; });
   $("forumList").innerHTML = ps.length ? ps.map(p => `<div class="post">
-    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? `<b class="ok">🎓 You (lecturer)</b>` : esc(p.author)}</span><span>👍 ${p.votes}</span>
+    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? `<b class="ok">🎓 You (lecturer)</b>` : `<bdi>${esc(p.author)}</bdi>`}</span><span>👍 ${p.votes}</span>
       <button class="small-btn" data-delpost="${p.id}">🗑</button></div>
     <div style="color:var(--fg)">${esc(p.text)}</div>
     ${p.replies.map(r => `<div class="reply small"><b>Lecturer:</b> ${esc(r.text)} <button class="small-btn" data-delreply="${r.id}" style="float:right">✕</button></div>`).join("")}
@@ -898,34 +911,79 @@ async function refresh() {
 }
 // ---------- assignments ----------
 const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+let assignments = [], editing = null;
+function showView(view) {
+  const as = view === "as";
+  $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
+  $("layout").classList.toggle("hidden", as); $("asView").classList.toggle("hidden", !as);
+  if (as) openAssignments();
+  renderStart();
+}
+$("views").querySelectorAll("button").forEach(b => b.onclick = () => showView(b.dataset.view));
 async function openAssignments() {
-  $("assignCourse").textContent = $("courseSel").selectedOptions[0]?.textContent.replace(/\s*\(\d+\)$/, "") || "";
-  $("assignModal").classList.remove("hidden");
+  showAssignmentTab("list");
   const list = await api(`/api/l/courses/${courseId}/assignments`);
-  $("asList").innerHTML = list.length ? list.map(a => `<details class="post" data-aid="${a.id}">
-      <summary><b>${esc(a.title)}</b> <span class="muted small">· ${a.submitted} submitted
-        ${a.deadline ? `· deadline ${fmtDate(a.deadline)}` : "· no deadline"}</span>
-        <button class="small-btn" data-delas="${a.id}" style="float:right">🗑</button></summary>
-      <div class="small muted" style="margin:6px 0">Loading…</div></details>`).join("")
-    : '<p class="muted">No assignments yet.</p>';
+  if (!Array.isArray(list)) { $("asList").textContent = "The assignments did not load. Try again"; return; }
+  assignments = list;
+  $("asList").innerHTML = list.length ? list.map(a => `<details class="as-item" data-aid="${a.id}">
+      <summary><span class="grow"><b dir="auto">${esc(a.title)}</b>
+        <span class="muted small">${a.deadline ? `Due ${fmtDate(a.deadline)}` : "No deadline"}</span></span>
+        <button class="small-btn" data-editas="${a.id}">✎ Edit</button>
+        <button class="small-btn" data-delas="${a.id}" aria-label="Delete this assignment">🗑</button></summary>
+      <div class="small muted">Loading…</div></details>`).join("")
+    : '<p class="muted">No assignments yet. Press “New assignment” to publish the first one.</p>';
   $("asList").querySelectorAll("details").forEach(d => d.ontoggle = async () => {
     if (!d.open) return;
     const r = await api(`/api/l/assignments/${d.dataset.aid}`);
-    d.querySelector("div").outerHTML = `<div>${r.submissions.length ? r.submissions.map(s => `<details class="post" style="margin-left:12px">
-        <summary>${esc(s.name)} <span class="muted small">· ${esc(s.filename)} · last submitted ${fmtDate(s.submitted_at)}</span>
-        ${s.late ? '<span class="badge warn">late</span>' : ""}</summary>
-        <div class="md small">${s.review ? md(s.review) : '<p class="muted">No review yet.</p>'}</div></details>`).join("")
-      : '<p class="muted small" style="margin-left:12px">No submissions yet.</p>'}</div>`;
+    const file = s => /^https:\/\/github\.com\//.test(s.filename)
+      ? `<a href="${esc(s.filename)}" target="_blank" rel="noopener noreferrer">${esc(s.filename.slice(8))}</a>` : `<bdi>${esc(s.filename)}</bdi>`;
+    d.querySelector("summary + *").outerHTML = `<div>
+      <details class="small"><summary>What students were asked to do</summary><div class="md" dir="auto">${md(r.assignment.instructions)}</div></details>
+      <h2 style="margin-top:12px">Who submitted</h2>
+      ${r.submissions.map(s => `<details class="post"><summary><bdi>${esc(s.name)}</bdi>
+        <span class="muted small">· ${fmtDate(s.submitted_at)}</span> ${s.late ? '<span class="badge warn">late</span>' : ""}</summary>
+        <p class="muted small">Work: ${file(s)}</p>
+        <div class="md small" dir="auto">${s.review ? md(s.review) : '<p class="muted">No feedback yet.</p>'}</div></details>`).join("")
+      || '<p class="muted small">Nobody has submitted yet.</p>'}</div>`;
   });
+  $("asList").querySelectorAll("[data-editas]").forEach(b => b.onclick = e => {
+    e.preventDefault(); showAssignmentTab("form", assignments.find(a => a.id == b.dataset.editas)); });
   $("asList").querySelectorAll("[data-delas]").forEach(b => b.onclick = async e => {
     e.preventDefault();
     if (confirm("Delete this assignment and all its submissions?")) { await api(`/api/l/assignments/${b.dataset.delas}/delete`, {}); openAssignments(); }
   });
 }
+// One form for a new assignment and for editing. The assignment is either typed or a file, never both.
+function showAssignmentTab(tab, a = null) {
+  const form = tab === "form"; editing = form ? a : null;
+  $("asTabs").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.as === tab));
+  $("asTabs").querySelector("[data-as=form]").textContent = editing ? "✎ Edit assignment" : "+ New assignment";
+  $("asList").classList.toggle("hidden", form); $("asForm").classList.toggle("hidden", !form);
+  $("asFormTitle").textContent = editing ? "Edit assignment" : "New assignment";
+  $("asSaveBtn").textContent = editing ? "Save changes" : "Publish to students";
+  $("asNote").textContent = editing ? "Work that was already submitted, and its feedback, stay as they are."
+    : "Students see it on their phones right away. They submit a file or a GitHub link and get AI feedback.";
+  $("asTitle").value = editing?.title || ""; $("asText").value = editing?.instructions || "";
+  $("asFile").value = $("asMsg").textContent = "";
+  deadline = editing?.deadline ? new Date(editing.deadline * 1000) : null;
+  $("dlTime").value = deadline ? deadline.toTimeString().slice(0, 5) : "23:59";
+  showCalendar(false); renderAssignmentFile();
+  if (form) $("asTitle").focus();
+}
+function renderAssignmentFile() {
+  const f = $("asFile").files[0];
+  $("asFileBtn").textContent = f ? "📎 " + f.name : "📎 Use a file instead (Word, PDF)";
+  $("asFileClear").classList.toggle("hidden", !f); $("asTextBox").classList.toggle("hidden", !!f);
+}
+$("asTabs").querySelectorAll("button").forEach(b => b.onclick = () => b.dataset.as === "list" ? openAssignments() : showAssignmentTab("form"));
+$("asCancel").onclick = openAssignments;
+$("asFileBtn").onclick = () => $("asFile").click();
+$("asFile").onchange = renderAssignmentFile;
+$("asFileClear").onclick = () => { $("asFile").value = ""; renderAssignmentFile(); };
 // Our own small calendar: the arrows of the browser's calendar can't be changed. Up = earlier, down = later.
 let deadline = null, month = null;
 function renderDeadline() {
-  $("dlBtn").textContent = deadline ? "📅 " + fmtDate(deadline / 1000) : "📅 Choose a date";
+  $("dlBtn").textContent = deadline ? "📅 Due " + fmtDate(deadline / 1000) : "📅 Add a deadline";
   $("dlClear").classList.toggle("hidden", !deadline);
   if (!month) return;
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -955,17 +1013,18 @@ $("dlNext").onclick = () => moveMonth(1);
 $("dlTime").onchange = setTime;
 $("dlClear").onclick = () => { deadline = null; showCalendar(false); };
 renderDeadline();
-$("assignBtn").onclick = openAssignments;
-$("assignClose").onclick = () => $("assignModal").classList.add("hidden");
-$("asCreateBtn").onclick = async () => {
-  const fd = new FormData();
+$("asSaveBtn").onclick = async () => {
+  const fd = new FormData(), wasEditing = !!editing;
   fd.append("title", $("asTitle").value);
   if ($("asFile").files[0]) fd.append("file", $("asFile").files[0]); else fd.append("text", $("asText").value);
   if (deadline) fd.append("deadline", deadline.getTime() / 1000);
-  const r = await api(`/api/l/courses/${courseId}/assignments`, fd);
-  if (!r.ok) { $("asMsg").textContent = "⚠ " + r.error; return; }
-  $("asMsg").textContent = ""; $("asTitle").value = $("asText").value = ""; deadline = null; showCalendar(false); $("asFile").value = "";
-  toast("Assignment published — students see it on their phones"); openAssignments();
+  $("asSaveBtn").disabled = true; $("asMsg").textContent = "";
+  let r;
+  try { r = await api(editing ? `/api/l/assignments/${editing.id}` : `/api/l/courses/${courseId}/assignments`, fd); }
+  catch { r = { error: "No connection to the server. Try again" }; }
+  $("asSaveBtn").disabled = false;
+  if (!r.ok) { $("asMsg").textContent = r.error || "Not saved. Try again"; return; }
+  toast(wasEditing ? "Changes saved" : "Published. Students see it on their phones"); openAssignments();
 };
 
 $("savePublicBtn").onclick = async () => {

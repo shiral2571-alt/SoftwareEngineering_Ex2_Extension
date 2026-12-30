@@ -4,6 +4,7 @@ import hmac
 
 from flask import abort, jsonify, redirect, render_template, request, session
 
+from .github_link import read_link
 from .homework import review_submission
 from .textfiles import extract_text
 
@@ -176,12 +177,12 @@ def register(app, svc):
     @app.post("/api/my/assignments/<int:assignment_id>/submit")
     def submit_homework(assignment_id):
         a, s = my_assignment(assignment_id)
-        f = request.files.get("file")
-        if not f or not f.filename:
-            abort(400, "Choose your file")
+        f, link = request.files.get("file"), request.form.get("link", "").strip()
+        if not link and (not f or not f.filename):
+            abort(400, "Choose your file, or paste a GitHub link")
         try:
-            text = extract_text(f.filename, f.read())
-            svc.assignments.submit(assignment_id, s.student_id, f.filename, text)
+            name, text = read_link(link) if link else (f.filename, extract_text(f.filename, f.read()))
+            svc.assignments.submit(assignment_id, s.student_id, name, text)
         except ValueError as e:
             abort(400, str(e))
         return jsonify(ok=True, submission=run_review(a, s))

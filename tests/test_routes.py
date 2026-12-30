@@ -315,3 +315,16 @@ def test_removing_a_student(app, lecturer):
     assert noa.get("/api/me").json == {"registered": False}      # gone; Daniel is still in the second course
     assert dan.get("/api/me").json["registered"] and dan.get(f"/api/lecture/{lid}").status_code == 404
     assert len(students(lecturer, cid)) == 6 and not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_editing_an_assignment_keeps_the_submissions(app, lecturer):
+    aid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/assignments",
+                        data={"title": "HW", "text": "task", "deadline": "1"}).json["id"]
+    noa = phone(app, "Noa Levi")
+    noa.post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(b"work"), "w.txt")})
+    late = lambda: lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]["late"]
+    assert late()
+    assert lecturer.post(f"/api/l/assignments/{aid}", data={"title": " ", "text": "x"}).status_code == 400
+    assert lecturer.post(f"/api/l/assignments/{aid}", data={"title": "HW 1", "text": "new task"}).json["ok"]
+    seen = noa.get("/api/my/assignments").json[0]
+    assert (seen["title"], seen["instructions"], seen["deadline"]) == ("HW 1", "new task", None) and not late()

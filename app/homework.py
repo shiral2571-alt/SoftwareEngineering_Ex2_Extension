@@ -21,14 +21,24 @@ class AssignmentService:
         self.db, self.clock = db, clock
 
     # ----- lecturer -----
-    def create(self, course_id: int, title: str, instructions: str, deadline: float | None = None) -> int:
+    @staticmethod
+    def _check(title: str, instructions: str) -> None:
         if not title.strip():
-            raise ValueError("Assignment title is required")
+            raise ValueError("Give the assignment a title")
         if not instructions.strip():
-            raise ValueError("Upload or paste the assignment itself")
+            raise ValueError("Write what students should do, or attach a file")
+
+    def create(self, course_id: int, title: str, instructions: str, deadline: float | None = None) -> int:
+        self._check(title, instructions)
         return self.db.execute(
             "INSERT INTO assignments(course_id, title, instructions, deadline, created_at) VALUES (?, ?, ?, ?, ?)",
             (course_id, title.strip(), instructions.strip(), deadline, self.clock())).lastrowid
+
+    def update(self, assignment_id: int, title: str, instructions: str, deadline: float | None) -> None:
+        """Submissions and their feedback stay. Late or not always follows the current deadline."""
+        self._check(title, instructions)
+        self.db.execute("UPDATE assignments SET title = ?, instructions = ?, deadline = ? WHERE id = ?",
+                        (title.strip(), instructions.strip(), deadline, assignment_id))
 
     def delete(self, assignment_id: int) -> None:
         self.db.execute("DELETE FROM assignments WHERE id = ?", (assignment_id,))

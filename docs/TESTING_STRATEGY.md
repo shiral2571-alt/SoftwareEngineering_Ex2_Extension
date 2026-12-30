@@ -61,7 +61,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ```bash
 py -m pytest -q
 ```
-The expected result is **133 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
+The expected result is **152 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

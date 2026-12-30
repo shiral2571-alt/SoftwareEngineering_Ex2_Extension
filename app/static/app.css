@@ -1,4 +1,4 @@
-:root { --bg:#f5f0eb; --card:#fff; --fg:#23292f; --muted:#665e57; --accent:#2f3b46; --on-accent:#fff; --ok:#1f7a45; --warn:#8a5a10; --bad:#a83a2e; --line:#ddd2c8; --soft:#ebe2da; }
+:root { color-scheme:light dark; --bg:#f5f0eb; --card:#fff; --fg:#23292f; --muted:#665e57; --accent:#2f3b46; --on-accent:#fff; --ok:#1f7a45; --warn:#8a5a10; --bad:#a83a2e; --line:#ddd2c8; --soft:#ebe2da; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#17191b; --card:#23292f; --fg:#ebe2da; --muted:#b3a79d; --accent:#d9cbc0; --on-accent:#17191b; --ok:#4cc27e; --warn:#e0b04f; --bad:#ff8a7a; --line:#3a444d; --soft:#2f3b46; }
 }
@@ -79,3 +79,12 @@ button.small, .small-btn { padding:5px 10px; font-size:.85rem; }
 .cal .days button:disabled { opacity:.35; }
 .cal .days button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }
 tr.removed input { text-decoration:line-through; opacity:.5; }
+.as-item { border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:8px; }
+.as-item > summary { display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; }
+.as-item > summary::-webkit-details-marker { display:none; }
+.as-item > summary::before { content:"›"; font-size:1.3rem; line-height:1; color:var(--muted); }
+.as-item[open] > summary::before { transform:rotate(90deg); }
+.as-item > summary .grow { flex:1; min-width:0; } .as-item > summary b, .as-item > summary .muted { display:block; text-align:left; overflow-wrap:anywhere; }
+.as-item > summary + * { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+.views { border-bottom:1px solid var(--line); padding-bottom:12px; }
+body { overflow-wrap:anywhere; }
