@@ -409,6 +409,17 @@ def register(app, svc):
         a = svc.assignments.get(assignment_id) or abort(404, "Assignment not found")
         return jsonify(assignment=a, submissions=svc.assignments.submissions(assignment_id))
 
+    @app.post("/api/l/assignments/<int:assignment_id>/compare")
+    @lecturer_only
+    def assignment_compare(assignment_id):
+        a = svc.assignments.get(assignment_id) or abort(404, "Assignment not found")
+        try:
+            text = svc.assignments.compare(assignment_id, str(body().get("student_id", "")),
+                                           svc.llm(svc.accounts.owner_of("course_id", a["course_id"])), for_lecturer=True)
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True, comparison=text)
+
     @app.post("/api/l/assignments/<int:assignment_id>/delete")
     @lecturer_only
     def assignment_delete(assignment_id):

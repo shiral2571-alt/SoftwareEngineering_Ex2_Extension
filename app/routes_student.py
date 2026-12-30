@@ -171,8 +171,7 @@ def register(app, svc):
             except ValueError as e:
                 svc.assignments.save_review(*key, f"Your link was submitted, but the AI could not read it.\n\n{e}", llm.name)
                 return svc.assignments.my_submission(*key)
-        review, engine = review_submission(a["instructions"], svc.assignments.submission_text(*key),
-                                           svc.assignments.peers(*key), llm)
+        review, engine = review_submission(a["instructions"], svc.assignments.submission_text(*key), llm)
         svc.assignments.save_review(a["id"], student.student_id, review, engine)
         return svc.assignments.my_submission(a["id"], student.student_id)
 
@@ -203,6 +202,15 @@ def register(app, svc):
         if svc.assignments.my_submission(assignment_id, s.student_id) is None:
             abort(400, "Submit your work first")
         return jsonify(ok=True, submission=run_review(a, s))
+
+    @app.post("/api/my/assignments/<int:assignment_id>/compare")
+    def compare_with_others(assignment_id):
+        a, s = my_assignment(assignment_id)
+        try:
+            svc.assignments.compare(assignment_id, s.student_id, svc.llm(svc.accounts.owner_of("course_id", a["course_id"])))
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True, submission=svc.assignments.my_submission(assignment_id, s.student_id))
 
     @app.post("/api/post/<int:post_id>/upvote")
     def upvote(post_id):

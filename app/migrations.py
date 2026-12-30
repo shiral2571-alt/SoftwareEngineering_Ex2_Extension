@@ -20,7 +20,7 @@ import sqlite3
 
 from .roster import key_for_name, new_join_code, student_key
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS courses (
@@ -318,7 +318,12 @@ def _from_5(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE posts ADD COLUMN by_lecturer INTEGER NOT NULL DEFAULT 0")
 
 
-STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
+def _from_6(conn: sqlite3.Connection) -> None:
+    conn.execute("ALTER TABLE submissions ADD COLUMN comparison TEXT")           # the student pressed "Compare"
+    conn.execute("ALTER TABLE submissions ADD COLUMN lecturer_comparison TEXT")  # the lecturer did; the student doesn't see it
+
+
+STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6}
 
 
 def upgrade(conn: sqlite3.Connection) -> None:

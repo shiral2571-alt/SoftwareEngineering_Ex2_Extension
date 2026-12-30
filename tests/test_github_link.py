@@ -8,7 +8,7 @@ import pytest
 
 from app import create_app, routes_student
 from app.github_link import MAX_SECONDS, _code_in, _OnlyGitHub, parse_link, read_link
-from app.homework import SUBMISSION_CHARS
+from app.homework import PARTIAL, SUBMISSION_CHARS
 from app.llm import LLMClient
 from helpers import course_of, phone, sign_up
 
@@ -57,14 +57,15 @@ def test_only_the_students_own_code_is_read():
     fetch = lambda address: opened.append(address) or project(files)
     text = read_link("github.com/noa/hw", fetch)
     assert opened == ["https://github.com/noa/hw/archive/HEAD.tar.gz"]
-    assert text.startswith("=== README.md ===") and "class Queue" in text and "=== tests/t.py ===" in text
-    assert not any(word in text for word in ("lib", "hidden", "png", "xxx"))
+    assert text.split("\n")[1] == "=== README.md ===" and "class Queue" in text and "=== tests/t.py ===" in text
+    assert not any(word in text for word in ("node_modules", ".github/", "= photo", "xxx"))
+    assert "pictures and data: photo.png" in text and "not shown above: src/huge.py" in text
     assert "README" not in read_link("https://github.com/noa/hw/tree/main/src", fetch)
     with pytest.raises(ValueError, match="No code"):
         read_link("https://github.com/noa/hw/tree/main/nothing", fetch)
     long = {f"f{i}.py": "y" * 40_000 for i in range(6)}
     text = read_link("github.com/noa/hw", lambda a: project(long))
-    assert "Files not shown: f3.py, f4.py, f5.py)" in text and len(text) < SUBMISSION_CHARS
+    assert "not shown above: f3.py, f4.py, f5.py\n" in text and "3 מתוך 6 קבצים" in text.split("\n")[0] and len(text) < SUBMISSION_CHARS
 
 
 def test_a_large_project_is_fine():
@@ -74,11 +75,16 @@ def test_a_large_project_is_fine():
     assert "class Queue" in _code_in(big, "")
 
 
+def test_a_project_that_was_read_in_full_is_not_partial():
+    assert not _code_in(project({"a.py": "code", "photo.png": "png"}), "").startswith(PARTIAL)
+    assert "1 מתוך 2" in _code_in(project({"a.py": "code", "report.docx": "zip"}), "").split("\n")[0]
+
+
 def test_when_time_runs_out_or_the_connection_breaks():
     files = {"a.py": "first", "b.py": "second", "c.bin": os.urandom(200_000)}
     times = iter([0, 1, MAX_SECONDS + 1])
     text = _code_in(project(files), "", clock=lambda: next(times))
-    assert "first" in text and "second" not in text and "large project" in text
+    assert "first" in text and "second" not in text and "לא הספיק" in text.split("\n")[0]
     times = iter([0, MAX_SECONDS + 1])
     with pytest.raises(ValueError, match="Link to the folder"):
         _code_in(project(files), "", clock=lambda: next(times))

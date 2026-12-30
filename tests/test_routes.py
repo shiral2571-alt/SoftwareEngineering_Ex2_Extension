@@ -343,3 +343,17 @@ def test_submitting_a_github_link(app, lecturer):
     assert sent["filename"] == "https://github.com/noa/hw/tree/main/src"
     assert lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]["filename"] == sent["filename"]
     assert app.extensions["services"].assignments.peers(aid, "someone else") == []  # a link nobody read is nothing to compare with
+
+
+def test_comparing_only_when_the_button_is_pressed(app, lecturer):
+    aid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/assignments", data={"title": "HW", "text": "task"}).json["id"]
+    noa = phone(app, "Noa Levi")
+    assert noa.post(f"/api/my/assignments/{aid}/compare", json={}).status_code == 400  # nothing submitted
+    sent = noa.post(f"/api/my/assignments/{aid}/submit", data={"file": (io.BytesIO(b"work"), "w.txt")}).json["submission"]
+    assert sent["comparison"] is None
+    assert "אין למי להשוות" in noa.post(f"/api/my/assignments/{aid}/compare", json={}).json["submission"]["comparison"]
+    row = lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]
+    assert row["comparison"] is None
+    compare = lambda who, **data: who.post(f"/api/l/assignments/{aid}/compare", json=data)
+    assert "אין למי להשוות" in compare(lecturer, student_id=row["student_id"]).json["comparison"]
+    assert compare(lecturer, student_id="nobody").status_code == 400 and compare(noa).status_code == 401

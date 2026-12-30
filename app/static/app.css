@@ -88,3 +88,4 @@ tr.removed input { text-decoration:line-through; opacity:.5; }
 .as-item > summary + * { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
 .views { border-bottom:1px solid var(--line); padding-bottom:12px; }
 body { overflow-wrap:anywhere; }
+.md p, .md h3, .md li { unicode-bidi:plaintext; text-align:start; }

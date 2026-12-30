@@ -14,7 +14,7 @@ from app.export import ExcelExporter
 from app.forum import ForumService
 from app.identity import DeviceRegistry
 from app.lectures import LectureService, LectureStateError, MaterialService
-from app.llm import ClaudeClient, LLMSettings, OfflineClient
+from app.llm import ClaudeClient, LLMClient, LLMSettings, OfflineClient
 from app.polls import PollService, Question, parse_poll_file, template_csv
 from app.roster import CourseRoster, CourseService, FileRosterSource, key_for_name, student_key
 
@@ -419,7 +419,8 @@ def test_excel_export(env):
 
 
 # ---------------- FR-7.16–7.21: assignments and student homework review ----------------
-from app.homework import PEER_LIMIT, AssignmentService, STUDENT_REVIEW_PROMPT, review_submission
+from app.homework import (INSTRUCTIONS_CHARS, NOBODY, PARTIAL, PEER_LIMIT, SUBMISSION_CHARS, AssignmentService,
+                          compare_submission, review_submission)
 from app.textfiles import UnsupportedFile, extract_text
 
 
@@ -482,11 +483,71 @@ class RecordingLLM(OfflineClient.__mro__[1]):
         return "### 1. עמידה בדרישות המטלה\n- ok"
 
 
-def test_student_review_sees_assignment_and_peers_without_names():
+def test_student_review_sees_the_assignment_and_only_this_work():
     llm = RecordingLLM("gemini-3.5-flash-lite", "k")
-    review, engine = review_submission("Explain the causes", "My essay", ["Other essay A", "Other essay B"], llm)
+    review, engine = review_submission("Explain the causes", "My essay", llm)
     assert review.startswith("**Model:** Google Gemini") and "עמידה בדרישות" in review
-    assert "Explain the causes" in llm.prompt and "My essay" in llm.prompt and "Other essay B" in llm.prompt
-    assert "NEVER quote" in llm.system and "Hebrew" in llm.system and "Do not give a grade" in llm.system
-    offline, _ = review_submission("x", "y", [], OfflineClient())
+    assert "Explain the causes" in llm.prompt and "My essay" in llm.prompt and "OTHER" not in llm.prompt
+    assert "Hebrew" in llm.system and "Do not give a grade" in llm.system and "Don't compare" in llm.system
+    offline, _ = review_submission("x", "y", OfflineClient())
     assert "AI key" in offline
+
+
+class AnswerAI(LLMClient):
+    name = "Answer AI"
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def complete(self, system, prompt):
+        self.system, self.prompt = system, prompt
+        return self.answer
+
+
+def test_a_review_of_part_of_the_work_says_so_first():
+    """The program writes it, whatever the AI answers."""
+    llm = AnswerAI("### 1. good")
+    review, _ = review_submission("task", PARTIAL + "3 of 6 files\nthe code", llm)
+    assert 0 < review.index("המשוב הזה חלקי") < review.index("3 of 6 files") < review.index("### 1. good")
+    assert "only PART" in llm.system and PARTIAL not in llm.prompt and "the code" in llm.prompt
+    full, _ = review_submission("task", "the code", llm)
+    assert "חלקי" not in full and "only PART" not in llm.system
+    long_task, _ = review_submission("x" * (INSTRUCTIONS_CHARS + 1), "the code", llm)
+    assert "הוראות המטלה ארוכות" in long_task
+
+
+def test_comparing_says_what_it_is_based_on():
+    llm = AnswerAI("- like most of the others")
+    assert compare_submission("task", "work", [], 0, llm) == NOBODY and not hasattr(llm, "prompt")  # the AI is not asked
+    assert compare_submission("task", "work", [], 0, OfflineClient()) == NOBODY
+    text = compare_submission("task", "work", ["Other A", "Other B"], 9, llm)
+    assert "2 מתוך 9" in text and "like most" in text and "Other B" in llm.prompt and "NEVER quote" in llm.system
+    assert "writing to this student" in llm.system
+    compare_submission("task", "work", ["Other A"], 1, llm, for_lecturer=True)
+    assert "writing to the lecturer" in llm.system
+    with pytest.raises(ValueError, match="AI key"):
+        compare_submission("task", "work", ["Other"], 1, OfflineClient())
+
+
+def test_the_student_and_the_lecturer_compare_separately(env):
+    hw = AssignmentService(env["conn"], env["clock"])
+    aid, llm = hw.create(env["cid"], "HW", "Task"), AnswerAI("for the student")
+    with pytest.raises(ValueError):
+        hw.compare(aid, NOA, llm)  # nothing was submitted
+    hw.submit(aid, NOA, "a.txt", "mine")
+    hw.submit(aid, DAN, "b.txt", "x" * 7000)
+    lecturer = lambda: next(s for s in hw.submissions(aid) if s["student_id"] == NOA)["comparison"]
+    assert "נקראה רק ההתחלה" in hw.compare(aid, NOA, llm)
+    assert "for the student" in hw.my_submission(aid, NOA)["comparison"] and lecturer() is None
+    hw.compare(aid, NOA, AnswerAI("for the lecturer"), for_lecturer=True)
+    assert "for the lecturer" in lecturer() and "for the lecturer" not in str(hw.my_submission(aid, NOA))
+    hw.submit(aid, NOA, "a.txt", "new work")  # an old comparison doesn't describe new work
+    assert hw.my_submission(aid, NOA)["comparison"] is None and lecturer() is None
+
+
+def test_a_file_that_is_too_long_is_marked_as_partial(env):
+    hw = AssignmentService(env["conn"], env["clock"])
+    aid = hw.create(env["cid"], "HW", "Task")
+    hw.submit(aid, NOA, "long.txt", "x" * (SUBMISSION_CHARS + 5))
+    assert hw.submission_text(aid, NOA).startswith(PARTIAL) and "150,005" in hw.submission_text(aid, NOA)[:200]
+    assert PARTIAL not in hw.peers(aid, "someone else")[0]

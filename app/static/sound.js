@@ -86,7 +86,7 @@ function md(text) {
   for (const raw of esc(text).split("\n")) {
     const line = raw.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
     const item = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/);
-    if (item && !inList) { html += "<ul>"; inList = true; }
+    if (item && !inList) { html += '<ul dir="auto">'; inList = true; }
     if (!item && inList) { html += "</ul>"; inList = false; }
     if (item) html += `<li>${item[1]}</li>`;
     else if (/^#{1,4}\s+/.test(line)) html += `<h3>${line.replace(/^#{1,4}\s+/, "")}</h3>`;

@@ -943,9 +943,19 @@ async function openAssignments() {
       ${r.submissions.map(s => `<details class="post"><summary><bdi>${esc(s.name)}</bdi>
         <span class="muted small">· ${fmtDate(s.submitted_at)}</span> ${s.late ? '<span class="badge warn">late</span>' : ""}</summary>
         <p class="muted small">Work: ${file(s)}</p>
-        <div class="md small" dir="auto">${s.review ? md(s.review) : '<p class="muted">No feedback yet.</p>'}</div></details>`).join("")
+        <div class="md small" dir="auto">${s.review ? md(s.review) : '<p class="muted">No feedback yet.</p>'}</div>
+        <button class="small-btn" data-compare="${esc(s.student_id)}">${s.comparison ? "⚖ Compare again" : "⚖ Compare with the class"}</button>
+        <div class="md small" dir="auto">${s.comparison ? md(s.comparison) : ""}</div></details>`).join("")
       || '<p class="muted small">Nobody has submitted yet.</p>'}</div>`;
   });
+  $("asList").onclick = async e => {  // the submissions are drawn later, when an assignment is opened
+    const b = e.target.closest("[data-compare]"); if (!b) return;
+    b.disabled = true; b.textContent = "Comparing… (up to a minute)";
+    let r; try { r = await api(`/api/l/assignments/${b.closest("[data-aid]").dataset.aid}/compare`, { student_id: b.dataset.compare }); }
+    catch { r = { error: "No connection. Try again" }; }
+    b.disabled = false; b.textContent = r.ok ? "⚖ Compare again" : "⚖ Compare with the class";
+    if (r.ok) b.nextElementSibling.innerHTML = md(r.comparison); else toast("⚠ " + (r.error || "Not compared. Try again"));
+  };
   $("asList").querySelectorAll("[data-editas]").forEach(b => b.onclick = e => {
     e.preventDefault(); showAssignmentTab("form", assignments.find(a => a.id == b.dataset.editas)); });
   $("asList").querySelectorAll("[data-delas]").forEach(b => b.onclick = async e => {

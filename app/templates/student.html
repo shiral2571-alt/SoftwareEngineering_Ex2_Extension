@@ -63,12 +63,16 @@
       <div id="hwFileBox"><label for="hwFile">Your work (Word, PDF, text or code)</label>
       <input type="file" id="hwFile" accept=".docx,.pdf,.txt,.md,.py,.java,.js,.ts,.c,.cpp,.cs,.html,.css,.sql,.kt,.go,.rb,.php"></div>
       <button class="primary big" id="hwSubmitBtn" style="margin-top:8px">Submit and get feedback</button>
-      <p class="small muted">The AI sees the assignment, your work and a few other submissions from your class (anonymous)
-        to compare in general terms. It never shows you anyone else's work.</p>
+      <p class="small muted">The AI reads the assignment and your work. Your work may also be used, without your name,
+        when classmates compare theirs. Nobody is shown anyone else's work.</p>
     </div>
     <div class="card hidden" id="hwReviewCard">
       <div class="row"><h2 class="grow" style="margin:0">🤖 Feedback</h2><button class="small-btn" id="hwAgainBtn">↻ Review again</button></div>
       <div class="md small" id="hwReview"></div>
+      <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+        <button id="hwCompareBtn"></button>
+        <p class="small muted" id="hwCompareNote">See how your work compares with other submissions, in general terms.</p>
+        <div class="md small" id="hwComparison"></div></div>
     </div>
   </section>
 
@@ -210,6 +214,9 @@ function showSubmission(s) {
                                 : "Not submitted yet.";
   $("hwReviewCard").classList.toggle("hidden", !s?.review);
   $("hwReview").innerHTML = s?.review ? md(s.review) : "";
+  $("hwComparison").innerHTML = s?.comparison ? md(s.comparison) : "";
+  $("hwCompareNote").classList.toggle("hidden", !!s?.comparison);
+  $("hwCompareBtn").textContent = s?.comparison ? "⚖ Compare again" : "⚖ Compare with the class";
 }
 async function hwSend(path, body) {
   $("hwSubmitBtn").disabled = $("hwAgainBtn").disabled = true;
@@ -232,6 +239,14 @@ $("hwSubmitBtn").onclick = () => {
   if (hwKind === "link") { if (!link) return toast("Paste your link first"); fd.append("link", link); }
   else { if (!f) return toast("Choose your file first"); fd.append("file", f); }
   hwSend(`/api/my/assignments/${hwId}/submit`, fd);
+};
+$("hwCompareBtn").onclick = async () => {
+  const id = hwId, b = $("hwCompareBtn"); b.disabled = true; b.textContent = "Comparing… (up to a minute)";
+  let r; try { r = await api(`/api/my/assignments/${id}/compare`, {}); } catch { r = { error: "No connection. Try again" }; }
+  b.disabled = false;
+  const a = assignments.find(x => x.id === id); if (r.ok && a) a.submission = r.submission;
+  if (hwId === id) showSubmission(a?.submission);
+  if (!r.ok) toast("⚠ " + (r.error || "Not compared. Try again"));
 };
 $("hwAgainBtn").onclick = () => hwSend(`/api/my/assignments/${hwId}/review`, {});
 $("hwBackBtn").onclick = () => { hwId = null; $("hwView").classList.add("hidden"); home.visited = true; home(); };

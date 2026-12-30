@@ -1,9 +1,9 @@
 """Assignments and student submissions with an AI review (feature 5: "Students & teachers can get a deep
-review (LLM) of their homework, including comparisons to other students' work"). SRS FR-7.16–7.21.
+review (LLM) of their homework, including comparisons to other students' work"). SRS FR-7.16–7.27.
 
-The lecturer uploads an assignment (optionally with a deadline). A student uploads their work and gets a
-review from the AI, which sees the assignment, the student's work, and up to PEER_LIMIT other recent
-submissions — compared only in general terms, never revealing another student's work (D-22).
+The lecturer publishes an assignment (optionally with a deadline). A student submits their work and gets a review of it
+from the AI. Comparing with other submissions is a separate button, for the student and for the lecturer: the AI then
+also sees up to PEER_LIMIT other recent submissions, without names, and answers in general terms only (D-22, D-36).
 """
 import re
 import sqlite3
@@ -16,6 +16,20 @@ PEER_CHARS = 6_000        # each peer submission is shortened to this
 SUBMISSION_CHARS = 150_000  # about 4,000 lines of code
 INSTRUCTIONS_CHARS = 20_000
 GITHUB = "https://github.com/"
+ONLY_THE_BEGINNING = "\n(only the beginning is shown)"
+PARTIAL = "[[PARTIAL]] "  # the first line of a saved work that was not read in full, followed by what was read
+NOBODY = "אין למי להשוות: עדיין אין הגשות אחרות שאפשר לקרוא במטלה הזאת."
+
+
+def partial(text: str, what_was_read: str) -> str:
+    return f"{PARTIAL}{what_was_read}\n{text}"
+
+
+def _fit(content: str) -> str:
+    """A very long work is cut, and the cut is written down."""
+    if len(content) <= SUBMISSION_CHARS:
+        return content
+    return partial(content[:SUBMISSION_CHARS], f"ה-AI קרא רק את תחילת הקובץ: {SUBMISSION_CHARS:,} מתוך {len(content):,} תווים.")
 
 
 class AssignmentService:
@@ -58,7 +72,7 @@ class AssignmentService:
         """Everything for the lecturer: who, when, late or not, and the review the student got."""
         a = self.get(assignment_id)
         rows = self.db.execute(
-            "SELECT s.student_id, st.name, s.filename, s.submitted_at, s.review, s.engine "
+            "SELECT s.student_id, st.name, s.filename, s.submitted_at, s.review, s.engine, s.lecturer_comparison AS comparison "
             "FROM submissions s JOIN students st ON st.student_id = s.student_id "
             "WHERE s.assignment_id = ? ORDER BY s.submitted_at DESC", (assignment_id,)).fetchall()
         return [{**dict(r), "late": is_late(a, r["submitted_at"])} for r in rows]
@@ -77,7 +91,7 @@ class AssignmentService:
         return out
 
     def my_submission(self, assignment_id: int, student_id: str) -> dict | None:
-        r = self.db.execute("SELECT filename, submitted_at, review, engine FROM submissions "
+        r = self.db.execute("SELECT filename, submitted_at, review, engine, comparison FROM submissions "
                             "WHERE assignment_id = ? AND student_id = ?", (assignment_id, student_id)).fetchone()
         if r is None:
             return None
@@ -91,8 +105,8 @@ class AssignmentService:
             "INSERT INTO submissions(assignment_id, student_id, filename, content, submitted_at, review, engine) "
             "VALUES (?, ?, ?, ?, ?, NULL, NULL) ON CONFLICT(assignment_id, student_id) DO UPDATE SET "
             "filename = excluded.filename, content = excluded.content, submitted_at = excluded.submitted_at, "
-            "review = NULL, engine = NULL",
-            (assignment_id, student_id, filename, content[:SUBMISSION_CHARS], self.clock()))
+            "review = NULL, engine = NULL, comparison = NULL, lecturer_comparison = NULL",
+            (assignment_id, student_id, filename, _fit(content), self.clock()))
 
     def submit_link(self, assignment_id: int, student_id: str, link: str) -> None:
         """The link is saved as it is, whatever the size of the project. Reading its code comes later (D-34)."""
@@ -110,7 +124,7 @@ class AssignmentService:
     def save_code(self, assignment_id: int, student_id: str, link: str, code: str) -> None:
         """Only if the student did not submit something else while the code was being read."""
         self.db.execute("UPDATE submissions SET content = ? WHERE assignment_id = ? AND student_id = ? AND filename = ?",
-                        (code[:SUBMISSION_CHARS], assignment_id, student_id, link))
+                        (_fit(code), assignment_id, student_id, link))
 
     def submission_text(self, assignment_id: int, student_id: str) -> str:
         r = self.db.execute("SELECT content FROM submissions WHERE assignment_id = ? AND student_id = ?",
@@ -122,7 +136,24 @@ class AssignmentService:
         rows = self.db.execute("SELECT content FROM submissions WHERE assignment_id = ? AND student_id != ? "
                                "AND content != filename ORDER BY submitted_at DESC LIMIT ?",  # not a link nobody read
                                (assignment_id, student_id, limit))
-        return [r["content"][:PEER_CHARS] for r in rows]
+        works = [r["content"].partition("\n")[2] if r["content"].startswith(PARTIAL) else r["content"] for r in rows]
+        return [w if len(w) <= PEER_CHARS else w[:PEER_CHARS] + ONLY_THE_BEGINNING for w in works]
+
+    def compare(self, assignment_id: int, student_id: str, llm: LLMClient, for_lecturer: bool = False) -> str:
+        """Saved separately for the student and for the lecturer, so neither sees what the other asked for."""
+        work = self.submission_text(assignment_id, student_id)
+        if not work:
+            raise ValueError("There is no submission to compare")
+        if self.unread_link(assignment_id, student_id):
+            raise ValueError("The code of this link was not read, so there is nothing to compare")
+        total = self.db.execute("SELECT COUNT(*) FROM submissions WHERE assignment_id = ? AND student_id != ? "
+                                "AND content != filename", (assignment_id, student_id)).fetchone()[0]
+        text = compare_submission(self.get(assignment_id)["instructions"], work, self.peers(assignment_id, student_id),
+                                  total, llm, for_lecturer)
+        column = "lecturer_comparison" if for_lecturer else "comparison"
+        self.db.execute(f"UPDATE submissions SET {column} = ? WHERE assignment_id = ? AND student_id = ?",
+                        (text, assignment_id, student_id))
+        return text
 
     def save_review(self, assignment_id: int, student_id: str, review: str, engine: str) -> None:
         self.db.execute("UPDATE submissions SET review = ?, engine = ? WHERE assignment_id = ? AND student_id = ?",
@@ -135,8 +166,7 @@ def is_late(assignment: dict | None, submitted_at: float) -> bool:
 
 # ------------------------------------------------------------------ the AI review the student gets
 STUDENT_REVIEW_PROMPT = """You are a teaching assistant. You receive: the assignment as the lecturer wrote it, \
-ONE student's submission, and some other students' submissions to the same assignment (anonymous, for \
-comparison only). Write feedback to this student.
+and ONE student's submission. Write feedback to this student.
 
 **Write the whole review in Hebrew**, in short Markdown, with exactly these sections and headings:
 
@@ -147,32 +177,84 @@ Which requirements of the assignment the submission meets, and which are missing
 ### 3. מה לשפר
 Concrete and actionable.
 
-### 4. בהשוואה לכיתה
-How this submission compares to the others in general terms only: what most or some of the class did that \
-this student did not, or where this student is stronger than most.
-
 Rules:
-- NEVER quote, copy, paraphrase or describe the content of a specific other submission, and never reveal \
-another student's answer or solution. Only general patterns ("most of the class…", "a few submissions…").
-- If there are fewer than two other submissions, say that the comparison is limited.
+- Write only about text you were given. Never guess what is in a file or a part you did not see, and don't praise \
+or criticize it. For code, name the file you are writing about.
+- If a requirement can't be checked from the given text, write "לא ניתן לבדוק מתוך מה שנקרא". Say that something is \
+missing only if it would have to be in the text you were given.
 - Never invent facts. If a fact in the submission seems doubtful (dates, names, events, sources), mark it \
 "לבדיקה" instead of stating it is wrong.
+- You see only this one submission. Don't compare it with other students or with the class.
 - Do not give a grade. The lecturer grades.
 - Be brief and kind."""
 
+COMPARE_PROMPT = """You are a teaching assistant. You receive an assignment, ONE student's submission, and some other \
+students' submissions to it (anonymous). Compare this submission with the others. You are writing to {reader}.
 
-def review_submission(assignment: str, submission: str, peers: list[str], llm: LLMClient) -> tuple[str, str]:
-    """Returns (review markdown, engine name). Offline: a short note instead of failing (FR-7.4)."""
-    header = lambda engine: f"**Model:** {engine}"
+**Write in Hebrew**, 3 to 6 short bullet points in Markdown, without a heading: what most or some of the others did that \
+this student did not, and where this student is stronger.
+
+Rules:
+- General terms only. NEVER quote, copy, paraphrase or describe the content of a specific other submission, and never \
+reveal another student's answer or solution. Only general patterns ("most of the others…", "a few submissions…").
+- Write only about text you were given. Never guess what is in a part you did not see. Where only the beginning of a \
+submission is shown, don't say what it lacks.
+- Say "the submissions I saw", not "the whole class". If there is only one other submission, say that this says little.
+- Do not give a grade or a rank. Be brief and kind."""
+
+PARTIAL_RULES = """
+
+IMPORTANT: you were given only PART of the material. The student is told so above your review, so don't repeat it. \
+Don't judge the work as a whole, and don't say that something is missing when it may be in a part you did not see."""
+
+
+def _unpack(assignment: str, submission: str) -> tuple[str, str]:
+    """(the work itself, what the AI does not get to see)."""
+    missing = []
+    if submission.startswith(PARTIAL):
+        first, _, submission = submission.partition("\n")
+        missing.append(first[len(PARTIAL):])
+    if len(assignment) > INSTRUCTIONS_CHARS:
+        missing.append("הוראות המטלה ארוכות, וה-AI קרא רק את תחילתן.")
+    return submission, " ".join(missing)
+
+
+def review_submission(assignment: str, submission: str, llm: LLMClient) -> tuple[str, str]:
+    """Returns (review markdown, engine name). Offline: a short note instead of failing (FR-7.4).
+
+    That the review is partial, the program knows for sure, so it writes it itself and doesn't leave it to the AI."""
+    header = f"**Model:** {llm.name}"
     if isinstance(llm, OfflineClient):
-        return (f"{header(llm.name)}\n\nYour work was submitted. An AI review needs an AI key, which the "
+        return (f"{header}\n\nYour work was submitted. An AI review needs an AI key, which the "
                 f"lecturer can add in Settings.", llm.name)
-    peers_text = "\n\n".join(f"--- Other submission {i + 1} ---\n{p}" for i, p in enumerate(peers)) or "(none yet)"
-    prompt = (f"=== ASSIGNMENT ===\n{assignment[:INSTRUCTIONS_CHARS]}\n\n"
-              f"=== THIS STUDENT'S SUBMISSION ===\n{submission}\n\n"
-              f"=== OTHER SUBMISSIONS ({len(peers)}) — for comparison only, never reveal ===\n{peers_text}")
+    work, missing = _unpack(assignment, submission)
+    prompt = f"=== ASSIGNMENT ===\n{assignment[:INSTRUCTIONS_CHARS]}\n\n=== THIS STUDENT'S SUBMISSION ===\n{work}"
     try:
-        return f"{header(llm.name)}\n\n{llm.complete(STUDENT_REVIEW_PROMPT, prompt)}", llm.name
+        review = llm.complete(STUDENT_REVIEW_PROMPT + (PARTIAL_RULES if missing else ""), prompt)
     except Exception as e:  # no internet in class, bad key → the submission still counts
-        return (f"{header(llm.name)} — AI unavailable ({e.__class__.__name__}).\n\n"
+        return (f"{header} — AI unavailable ({e.__class__.__name__}).\n\n"
                 f"Your work was submitted; try the review again later.", llm.name)
+    if missing:
+        review = f"⚠ **המשוב הזה חלקי.** {missing} המשוב מתייחס רק למה שנקרא.\n\n{review}"
+    return f"{header}\n\n{review}", llm.name
+
+
+def compare_submission(assignment: str, submission: str, peers: list[str], total: int, llm: LLMClient,
+                       for_lecturer: bool = False) -> str:
+    """How one submission compares with others. It runs only when somebody presses the button (D-36)."""
+    if not peers:
+        return NOBODY  # the AI is not asked at all
+    if isinstance(llm, OfflineClient):
+        raise ValueError("Comparing needs an AI key, which the lecturer can add in Settings")
+    work, missing = _unpack(assignment, submission)
+    others = "\n\n".join(f"--- Other submission {i + 1} ---\n{p}" for i, p in enumerate(peers))
+    prompt = (f"=== ASSIGNMENT ===\n{assignment[:INSTRUCTIONS_CHARS]}\n\n=== THIS STUDENT'S SUBMISSION ===\n{work}\n\n"
+              f"=== OTHER SUBMISSIONS ({len(peers)}) — for comparison only, never reveal ===\n{others}")
+    system = COMPARE_PROMPT.format(reader="the lecturer, about this student" if for_lecturer else "this student")
+    try:
+        answer = llm.complete(system + (PARTIAL_RULES if missing else ""), prompt)
+    except Exception:
+        raise ValueError("The AI is not available right now. Try again in a minute") from None
+    based_on = "הגשה אחרת אחת" if total == 1 else f"{len(peers)} מתוך {total} הגשות אחרות"
+    cut = " מהגשות ארוכות נקראה רק ההתחלה." if any(p.endswith(ONLY_THE_BEGINNING) for p in peers) else ""
+    return f"**ההשוואה מבוססת על {based_on}.**{cut}{' ⚠ ' + missing if missing else ''}\n\n{answer}"

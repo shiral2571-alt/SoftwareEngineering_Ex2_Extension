@@ -38,6 +38,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | `ai_tools` (C13) | Transcript parsing (VTT timings); pace, filler words and questions; offline report; **the model name is shown**; **Hebrew requested**; fallback when the provider fails; extractive summary | `test_transcript_parsing_and_stats`, `test_teaching_feedback_offline_and_empty`, `test_teaching_feedback_names_the_model_and_asks_for_hebrew`, `test_ai_falls_back_when_the_provider_fails`, `test_extractive_summary_keeps_order_and_limit` | FR-7.4–7.7, 7.6a, 7.6b, E10 |
 | `AssignmentService`, `review_submission` (C16) | The assignment needs its text; resubmitting replaces the work and shows the latest date; late flag after the deadline; at most 5 peers, most recent first, never the student's own; the prompt gets the assignment, the work and the peers, and demands Hebrew, no revealing and no grade; offline note; the lecturer sees names; students are limited to their courses | `test_assignment_submit_resubmit_and_deadline`, `test_peers_are_limited_and_exclude_the_student`, `test_student_review_sees_assignment_and_peers_without_names`, `test_student_submits_homework_and_lecturer_sees_it` | FR-7.16–7.21 |
 | `textfiles` (C17) | Word read by paragraphs (Hebrew); text and code; unsupported and broken files rejected | `test_extract_text_from_word_text_and_code` | FR-7.17 |
+| `github_link` (C16a) | Other sites refused, also after a redirect; a 12 MB project; time running out and a broken connection; what was not read is counted; the link is saved even if it can't be read | `tests/test_github_link.py` | FR-7.25–7.26 |
 | `ExcelExporter` (C14) | Sheet names; drafts excluded; Present and Late in the overview; a valid xlsx download | `test_excel_export`, `test_excel_download` | FR-4.11 |
 | `name_finder` (C6b) | Lists as they really look: a title above the table, last name first, totals, no titles, hidden sheets, four encodings; damaged files explained; only names and ID numbers are kept; demo ID numbers are never valid ones | `tests/test_name_finder.py` | FR-2.2, D-31, D-32 |
 | Editing the list | Swapped numbers, a new name and a new student in one save; a mistake changes nothing; removing a student leaves nothing behind in the course, and nothing changes in other courses | `test_editing_the_list`, `test_a_mistake_in_an_edit_changes_nothing`, `test_removing_a_student` | FR-2.5 |
@@ -61,7 +62,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ```bash
 py -m pytest -q
 ```
-The expected result is **155 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
+The expected result is **161 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

@@ -53,7 +53,7 @@ Every requirement, priority (MoSCoW) and design decision is in **[docs/SRS.md](d
 | 2 | Comments & suggestions | A forum per lecture: named or **fully anonymous** posts, lecturer posts and replies, 👍 "me too", delete |
 | 3 | KISS polls | Sets of questions prepared in advance (in the app or from an xlsx/csv template): quiz with a correct answer, multiple choice, free text |
 | 4 | ML summary of class video | **Teaching feedback for the lecturer**: upload the Zoom transcript → measured pace and filler words + short AI feedback |
-| 5 | LLM homework review | The lecturer publishes an assignment (optional deadline). **Students** submit from the phone (code, Word, PDF or a GitHub link) and get an AI review that sees the assignment and compares with the class, never revealing others' work. The **lecturer** sees every submission and review |
+| 5 | LLM homework review | The lecturer publishes an assignment (optional deadline). **Students** submit from the phone (code, Word, PDF or a GitHub link) and get an AI review of it. A separate button compares it with the class, never revealing others' work. The **lecturer** sees every submission and review |
 
 **AI provider:** choose Gemini, Claude or OpenAI and a model in ⚙ Settings, and paste an API key. The key stays on the server. Without a key, offline fallbacks run.
 **Out of scope:** Moodle/Zoom integration, and personal data beyond names and ID numbers. See SRS §8 for everything marked *Won't*.

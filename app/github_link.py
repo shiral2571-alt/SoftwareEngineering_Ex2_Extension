@@ -15,15 +15,17 @@ import zlib
 from pathlib import PurePosixPath
 from urllib.parse import quote, unquote, urlparse
 
+from .homework import partial
 from .textfiles import MAX_FILE_BYTES, extract_text
 
 HOSTS = {"github.com", "codeload.github.com", "raw.githubusercontent.com"}
 TIMEOUT_S = 15
 CODE = (".md", ".txt", ".py", ".java", ".js", ".jsx", ".ts", ".tsx", ".c", ".h", ".cpp", ".hpp", ".cs", ".html", ".css",
         ".sql", ".kt", ".go", ".rb", ".php", ".rs", ".swift", ".sh")
+DOCUMENTS = (".docx", ".doc", ".pdf", ".ipynb", ".pptx", ".xlsx")  # may be part of the work, but are not read here
 NOT_THEIR_WORK = {"node_modules", "venv", "env", "dist", "build", "target", "vendor", "__pycache__"}
 MAX_ONE_FILE, MAX_TEXT = 100_000, 140_000  # with the names below, a little less than the submission limit in homework.py
-MAX_NAMES = 5_000      # names of files that did not fit
+MAX_NAMES = 2_500      # names of files that were not read
 MAX_KEPT = 5_000_000   # code held in memory while the project is read
 MAX_SECONDS = 25       # then we use what was read: the free server handles one request at a time
 HOW = "Paste a link like https://github.com/name/project"
@@ -64,40 +66,52 @@ def open_address(address: str):
 
 
 def _code_in(stream, folder: str, clock=time.monotonic) -> str:
-    """The project's own code as one text, README first, then code, then other documents. Libraries, hidden folders and data are left out."""
-    found, kept, partial, end = [], 0, False, clock() + MAX_SECONDS
+    """The project's own code as one text: README first, then code, then other documents. What was not read is counted
+    and written down, so that the review can say it is partial."""
+    found, not_read, other, kept, stopped, end = [], [], [], 0, False, clock() + MAX_SECONDS
     try:
         with tarfile.open(fileobj=stream, mode="r|gz") as tar:
             for info in tar:
                 if clock() > end or kept > MAX_KEPT:
-                    partial = True
+                    stopped = True
                     break
                 path = PurePosixPath(*PurePosixPath(info.name).parts[1:])  # GitHub puts everything in one folder
-                inside = not folder or path.is_relative_to(folder)
-                if (not info.isfile() or not inside or path.suffix.lower() not in CODE or info.size > MAX_ONE_FILE
+                kind = path.suffix.lower()
+                if (not info.isfile() or (folder and not path.is_relative_to(folder))
                         or any(p in NOT_THEIR_WORK or p.startswith(".") for p in path.parts)):
                     continue
-                code = tar.extractfile(info).read().decode("utf-8-sig", errors="replace").strip()
-                kept += len(code)
-                found.append((not path.name.lower().startswith("readme"), path.suffix.lower() in (".md", ".txt"), str(path), code))
+                if kind in DOCUMENTS or (kind in CODE and info.size > MAX_ONE_FILE):
+                    not_read.append(str(path))
+                elif kind not in CODE:
+                    other.append(str(path))
+                else:
+                    code = tar.extractfile(info).read().decode("utf-8-sig", errors="replace").strip()
+                    kept += len(code)
+                    found.append((not path.name.lower().startswith("readme"), kind in (".md", ".txt"), str(path), code))
     except (tarfile.TarError, gzip.BadGzipFile, zlib.error, EOFError, OSError):
         if not found:
             raise ValueError("The project could not be read from GitHub. Press “Review again” in a minute") from None
-        partial = True  # the connection broke in the middle: use the files that did arrive
+        stopped = True  # the connection broke in the middle: use the files that did arrive
     if not found:
         raise ValueError("This project is too big to read in time. Link to the folder or file with your work, or upload it"
-                         if partial else "No code was found there. Check the link, or upload a file")
-    text, left_out = "", []
+                         if stopped else "No code was found there. Check the link, or upload a file")
+    text, read = "", 0
     for _, _, path, code in sorted(found):
         part = f"=== {path} ===\n{code}\n\n"
         if len(text) + len(part) > MAX_TEXT:
-            left_out.append(path)
+            not_read.append(path)
         else:
-            text += part
-    if left_out or partial:  # the AI must not say that something is missing only because it wasn't shown
-        text += ("(NOTE: this is a large project and only part of it is shown here. Don't say that something is missing "
-                 "from the project only because it is not shown. Files not shown: "
-                 + (", ".join(left_out)[:MAX_NAMES] or "unknown") + ")")
+            text, read = text + part, read + 1
+    names = lambda paths: ", ".join(paths)[:MAX_NAMES] or "none"
+    text += (f"=== WHAT WAS NOT READ ===\nWork files not shown above: {names(not_read)}\n"
+             f"Other files, such as pictures and data: {names(other)}\nHidden folders (like .github) and libraries were left out."
+             + ("\nReading stopped in the middle, so there are more files that are not listed." if stopped else ""))
+    if stopped:
+        return partial(text, f"ה-AI קרא {read} קבצים, ולא הספיק לעבור על כל הפרויקט.")
+    if not_read:
+        more = f" ועוד {len(not_read) - 5}" if len(not_read) > 5 else ""
+        return partial(text, f"ה-AI קרא {read} מתוך {read + len(not_read)} קבצים בפרויקט. "
+                             f"לא נקראו: {', '.join(not_read[:5])}{more}.")
     return text
 
 
