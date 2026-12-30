@@ -1,10 +1,13 @@
 """Integration tests through the HTTP API (Flask test client) — the same calls the phone and laptop pages make."""
+import io
+
 import pytest
+from openpyxl import load_workbook
 
 import helpers
 from app import create_app
 from app.llm import OfflineClient
-from helpers import course_of, sign_up
+from helpers import ID_OF, course_of, sign_up
 
 
 @pytest.fixture
@@ -39,8 +42,8 @@ def test_full_sound_check_in_flow(app, lecturer):
     lid = new_open_lecture(lecturer, "SOLID")
     p = app.test_client()
     assert p.get("/api/me").json == {"registered": False}
-    assert p.post("/api/register", json={"name": "Nobody Here", "class": class_code(app)}).status_code == 400
-    r = p.post("/api/register", json={"name": "noa levi", "class": class_code(app)})
+    assert p.post("/api/register", json={"id_number": "123456789", "class": class_code(app)}).status_code == 400
+    r = p.post("/api/register", json={"id_number": ID_OF["Noa Levi"], "class": class_code(app)})
     assert r.json["ok"] and "HttpOnly" in r.headers["Set-Cookie"]
 
     assert lecturer.post(f"/api/l/lectures/{lid}/token", json={}).status_code == 409  # no window yet
@@ -69,12 +72,12 @@ def test_lifecycle_errors_are_reported(app, lecturer):
 def test_second_phone_cannot_take_a_registered_name(app, lecturer):
     first = phone(app, "Noa Levi")
     second = app.test_client()
-    r = second.post("/api/register", json={"name": "Noa Levi", "class": class_code(app)})
+    r = second.post("/api/register", json={"id_number": ID_OF["Noa Levi"], "class": class_code(app)})
     assert r.status_code == 409 and "another phone" in r.json["error"]
     lid = new_open_lecture(lecturer)
     noa = next(x for x in lecturer.get(f"/api/l/lectures/{lid}").json["rows"] if x["name"] == "Noa Levi")
     lecturer.post("/api/l/devices/reset", json={"student_id": noa["student_id"]})
-    assert second.post("/api/register", json={"name": "Noa Levi", "class": class_code(app)}).json["ok"]
+    assert second.post("/api/register", json={"id_number": ID_OF["Noa Levi"], "class": class_code(app)}).json["ok"]
 
 
 def test_phone_cannot_switch_student_after_check_in(app, lecturer):
@@ -82,7 +85,7 @@ def test_phone_cannot_switch_student_after_check_in(app, lecturer):
     p = phone(app, "Noa Levi")
     lecturer.post(f"/api/l/lectures/{lid}/checkin", json={"action": "start", "channel": "sound"})
     p.post("/api/heard", json={"token": lecturer.post(f"/api/l/lectures/{lid}/token", json={}).json["token"]})
-    assert p.post("/api/register", json={"name": "Daniel Cohen", "class": class_code(app)}).status_code == 409
+    assert p.post("/api/register", json={"id_number": ID_OF["Daniel Cohen"], "class": class_code(app)}).status_code == 409
 
 
 def test_qr_scan_before_registering(app, lecturer):
@@ -91,7 +94,7 @@ def test_qr_scan_before_registering(app, lecturer):
     token = lecturer.post(f"/api/l/lectures/{lid}/token", json={}).json["token"]
     p = app.test_client()
     assert p.get(f"/j/{token}").status_code == 302
-    p.post("/api/register", json={"name": "Daniel Cohen", "class": class_code(app)})
+    p.post("/api/register", json={"id_number": ID_OF["Daniel Cohen"], "class": class_code(app)})
     assert p.get(f"/api/lecture/{lid}").json["status"] == "present"
 
 
@@ -190,3 +193,56 @@ def test_student_submits_homework_and_lecturer_sees_it(app, lecturer):
     other_course = lecturer.post("/api/l/courses", json={"name": "Other"}).json["id"]
     oid = lecturer.post(f"/api/l/courses/{other_course}/assignments", data={"title": "X", "text": "Y"}).json["id"]
     assert p.post(f"/api/my/assignments/{oid}/review").status_code == 404   # not this student's course
+
+
+def test_id_numbers_are_needed_and_never_sent_to_phones(app, lecturer):
+    lid = new_open_lecture(lecturer)
+    code, number = class_code(app), ID_OF["Noa Levi"]
+    p = app.test_client()
+    assert p.post("/api/register", json={"name": "Noa Levi", "class": code}).status_code == 400  # a name is not enough
+    assert p.post("/api/register", json={"id_number": number, "class": code}).json["name"] == "Noa Levi"
+    p.post(f"/api/lecture/{lid}/post", json={"text": "hi"})
+    for page in (p.get("/api/me"), p.get(f"/api/lecture/{lid}"), p.get(f"/api/class/{code}")):
+        assert number not in page.get_data(as_text=True)
+    row = next(r for r in lecturer.get(f"/api/l/lectures/{lid}").json["rows"] if r["name"] == "Noa Levi")
+    assert row["id_number"] == number
+    book = load_workbook(io.BytesIO(lecturer.get(f"/api/l/courses/{course_id(lecturer)}/export.xlsx").data))
+    assert number in [c.value for c in book["Overview"]["B"]]  # the lecturer's own file has it
+
+
+def test_a_list_without_id_numbers_works_by_name(app, lecturer):
+    cid = lecturer.post("/api/l/courses", json={"name": "Names", "names": "Dana Katz\nGil Bar"}).json["id"]
+    code = app.extensions["services"].courses.get(cid)["join_code"]
+    p = app.test_client()
+    shown = p.get(f"/api/class/{code}").json
+    assert not shown["by_id"] and shown["names"] == ["Dana Katz", "Gil Bar"]
+    assert p.post("/api/register", json={"name": "dana katz", "class": code}).json["ok"]
+
+
+def test_lecturer_writes_in_the_forum(app, lecturer):
+    lid = new_open_lecture(lecturer)
+    p = phone(app, "Noa Levi")
+    p.post(f"/api/lecture/{lid}/post", json={"text": "question", "anonymous": True})
+    p.post(f"/api/post/{p.get(f'/api/lecture/{lid}').json['forum'][0]['id']}/upvote")
+    assert lecturer.post(f"/api/l/lectures/{lid}/posts", json={"text": " "}).status_code == 400
+    assert lecturer.post(f"/api/l/lectures/{lid}/posts", json={"text": "Exam on Sunday"}).json["ok"]
+    seen = p.get(f"/api/lecture/{lid}").json["forum"]  # the lecturer's post is first, above a post with votes
+    assert [(x["author"], x["lecturer"]) for x in seen] == [("Lecturer", True), ("Anonymous", False)]
+    p.post(f"/api/lecture/{lid}/post", json={"text": "I am the lecturer", "lecturer": True, "by_lecturer": 1})
+    assert sum(x["lecturer"] for x in p.get(f"/api/lecture/{lid}").json["forum"]) == 1  # a student can't pretend
+
+
+def test_students_delete_only_their_own_posts(app, lecturer):
+    lid = new_open_lecture(lecturer)
+    noa, dan = phone(app, "Noa Levi"), phone(app, "Daniel Cohen")
+    named = noa.post(f"/api/lecture/{lid}/post", json={"text": "named"}).json
+    secret = noa.post(f"/api/lecture/{lid}/post", json={"text": "secret", "anonymous": True}).json
+    official = lecturer.post(f"/api/l/lectures/{lid}/posts", json={"text": "official"}).json
+    lecturer.post(f"/api/l/posts/{named['id']}/reply", json={"text": "answer"})
+    for post in (named, secret, official):
+        assert dan.post(f"/api/post/{post['id']}/delete", json={"key": "guess"}).status_code == 403
+    assert noa.post(f"/api/post/{secret['id']}/delete", json={"key": named["delete_key"]}).status_code == 403
+    assert app.test_client().post(f"/api/post/{named['id']}/delete", json={}).status_code == 401
+    assert noa.post(f"/api/post/{named['id']}/delete", json={}).json["ok"]
+    assert noa.post(f"/api/post/{secret['id']}/delete", json={"key": secret["delete_key"]}).json["ok"]
+    assert [p["text"] for p in noa.get(f"/api/lecture/{lid}").json["forum"]] == ["official"]

@@ -30,7 +30,7 @@ The summary is machine-generated and Zoom's quality is "nothing to write home ab
 |---|---|---|
 | Works in *this* class (real demo) | ⚠️ | The room is a large lecture hall. Audible sound worked at short range in a small room, so the hall still has to be tested. The QR fallback covers a failure |
 | KISS smartphone web app | ✅ | — |
-| No Moodle, Zoom or personal data | ✅ | Names only; the roster is a CSV file |
+| No Moodle, Zoom or personal data | ✅ | Names and ID numbers only (SRS D-32); the demo uses made-up ones |
 | Design only what can be implemented | ✅ | Background listening is listed as a limitation, not promised |
 | Pulses vs. "don't waste class time on phones" | ⚠️ | Pulses need the page open. Answer: the phone can lie on the desk with the screen on, and no interaction is needed |
 

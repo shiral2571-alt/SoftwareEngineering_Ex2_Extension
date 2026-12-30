@@ -1,13 +1,24 @@
 """Student lists as lecturers really have them. All the people are fictional."""
 import io
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
 
 from app import create_app
 from app.llm import OfflineClient
-from app.name_finder import find_names, names_from_file
+from app.name_finder import clean_id, find_students, students_from_file
 from helpers import sign_up
+
+
+def names_from_file(data):
+    students, guessed = students_from_file(data)
+    return [name for name, _ in students], guessed
+
+
+def find_names(table):
+    students, guessed = find_students(table)
+    return [name for name, _ in students], guessed
 
 
 def xlsx(*sheets, hidden=()):
@@ -76,14 +87,42 @@ def test_problems_are_explained(data, message):
         names_from_file(data)
 
 
-def test_upload_shows_names_and_saves_nothing_else(tmp_path):
+@pytest.mark.parametrize("text, number", [
+    ("123456782", "123456782"), ("12345678-2", "123456782"), ("12345674", "012345674"),  # Excel drops the first zero
+    ("0501234567", ""), ("1234", ""), ("000000000", ""), ("noa@x.example", ""), ("", "")])
+def test_what_counts_as_an_id_number(text, number):
+    assert clean_id(text) == number
+
+
+def test_id_numbers_are_found():
+    assert students_from_file(xlsx(MOODLE))[0] == [("Noa Levi", "123456782"), ("Daniel Cohen", "987654321")]
+    assert students_from_file(xlsx(HEBREW))[0] == [("נועה לוי", "012345678"), ("עדי בן-דוד", "023456789")]
+    both = [["Student number", "ת.ז.", "Name"], [55555, 123456782.0, "Noa Levi"]]
+    assert find_students(both)[0] == [("Noa Levi", "123456782")]
+    phones = [[501234567, 100000001, "Noa Levi"], [521234567, 100000002, "Daniel Cohen"]]  # no titles
+    assert find_students(phones) == ([("Noa Levi", "100000001"), ("Daniel Cohen", "100000002")], True)
+
+
+def test_upload_shows_students_and_saves_nothing_else(tmp_path):
     app = create_app(str(tmp_path / "t.db"), llm=OfflineClient())
     lecturer = sign_up(app, course=None)
-    r = lecturer.post("/api/l/names", data={"file": (io.BytesIO(xlsx(HEBREW)), "list.xlsx")})
-    assert r.json == {"ok": True, "names": ["נועה לוי", "עדי בן-דוד"], "guessed": False, "twice": []}
+    r = lecturer.post("/api/l/names", data={"file": (io.BytesIO(xlsx(MOODLE)), "list.xlsx")})
+    assert r.json == {"ok": True, "names": ["Noa Levi, 123456782", "Daniel Cohen, 987654321"], "guessed": False,
+                      "twice": [], "without_id": 0}
     assert lecturer.get("/api/l/courses").json == []
     cid = lecturer.post("/api/l/courses", json={"name": "C", "names": "\n".join(r.json["names"])}).json["id"]
-    again = lecturer.post(f"/api/l/courses/{cid}/roster", data={"file": (io.BytesIO(xlsx(HEBREW)), "list.xlsx")})
+    again = lecturer.post(f"/api/l/courses/{cid}/roster", data={"file": (io.BytesIO(xlsx(MOODLE)), "list.xlsx")})
     assert again.json["count"] == 2 and lecturer.get("/api/l/courses").json[0]["students"] == 2  # the same students
     stored = "\n".join(app.extensions["services"].db.connection.iterdump())
-    assert "נועה לוי" in stored and "012345678" not in stored  # ID numbers never reach the database
+    assert "123456782" in stored and "noa@x.example" not in stored
+
+
+def test_the_demo_lists_are_ready_to_use():
+    """Every student has an ID number, and its check digit is wrong, so it can't be a real person's."""
+    data = Path(__file__).parent.parent / "data"
+    for file, count in ((data / "sample_roster.csv", 8), (data / "demo" / "class_list.xlsx", 20)):
+        students, guessed = students_from_file(file.read_bytes())
+        assert not guessed and len({number for _, number in students}) == count
+        for _, number in students:
+            digits = [int(d) * (1 + i % 2) for i, d in enumerate(number)]
+            assert sum(d // 10 + d % 10 for d in digits) % 10 != 0

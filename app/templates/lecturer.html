@@ -82,9 +82,9 @@
     <label for="cFile">Student list</label>
     <div class="toolbar"><button id="cUpload">⬆ Upload Excel or CSV</button>
       <input type="file" id="cFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple></div>
-    <p class="small" id="cFileMsg" role="status">Any list with names works. We find them, and you check them here.</p>
-    <textarea id="cNames" rows="8" dir="auto" aria-label="Student names, one per line" placeholder="…or type or paste names, one per line"></textarea>
-    <p class="muted small">Only names are kept. ID numbers and emails in the file are not. No list yet? <button class="link small" id="cSample" style="padding:0">Try it with sample names</button></p>
+    <p class="small" id="cFileMsg" role="status">Any list with names and ID numbers works. We find them, and you check them here.</p>
+    <textarea id="cNames" rows="8" dir="auto" aria-label="Students, one per line" placeholder="…or type or paste, one student per line: Noa Levi, 123456782"></textarea>
+    <p class="muted small">Students sign in with their ID number. Only names and ID numbers are kept, nothing else from the file. No list yet? <button class="link small" id="cSample" style="padding:0">Try it with made-up students</button></p>
     <p class="bad small" id="cMsg" role="alert"></p>
     <div class="toolbar"><button class="primary" id="cCreate">Create course</button><button id="cCancel" class="hidden">Cancel</button></div>
   </section>
@@ -95,7 +95,7 @@
     <ol>
       <li id="st1"><b>1. Create a lecture</b><br>Type a title on the left and press +.</li>
       <li id="st2"><b>2. Open it</b><br>Press “Open lecture”. Until then only you see it.</li>
-      <li id="st3"><b>3. Students join</b><br>Press “Join QR”. They scan it and pick their name.</li>
+      <li id="st3"><b>3. Students join</b><br>Press “Join QR”. They scan it and type their ID number.</li>
       <li id="st4"><b>4. Check in</b><br>Press “Start check-in” and watch the list fill.</li>
     </ol>
   </section>
@@ -113,9 +113,9 @@
       <button class="small-btn" id="rosterUpload">⬆ Upload Excel or CSV</button>
       <input type="file" id="rosterFile" class="hidden" accept=".xlsx,.xlsm,.xls,.csv,.txt" multiple>
       <p class="small" id="rosterMsg" role="status" style="margin:6px 0"></p>
-      <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste names, one per line" aria-label="Names to add, one per line"></textarea>
-      <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add names</button>
-      <p class="muted small">Students who are already on the list stay as they are.</p>
+      <textarea id="rosterText" rows="3" dir="auto" placeholder="…or paste: Noa Levi, 123456782" aria-label="Students to add, one per line"></textarea>
+      <button class="small-btn" id="rosterBtn" style="margin-top:6px">Add students</button>
+      <p class="muted small">Students already on the list keep their attendance. Upload a list with ID numbers to add the numbers to them.</p>
     </aside>
 
     <!-- One lecture -->
@@ -139,7 +139,8 @@
           <button data-tab="att" aria-selected="true">📋 Attendance</button>
           <button data-tab="polls">📊 Polls</button>
           <button data-tab="forum">💬 Forum</button>
-          <button data-tab="mat">📁 Materials & AI</button>
+          <button data-tab="mat">📁 Materials</button>
+          <button data-tab="ai">🤖 AI feedback</button>
         </div>
 
         <!-- Attendance -->
@@ -157,11 +158,11 @@
             <div class="row">
               <div class="grow"><span class="stat" id="presentCount">0</span> <span class="muted">/ <span id="rosterCount">0</span> present</span>
                 <span class="muted small" id="lateCount"></span></div>
-              <input id="filter" placeholder="Filter by name" style="max-width:220px">
+              <input id="filter" placeholder="Filter by name or ID" style="max-width:220px">
             </div>
             <div style="overflow:auto;max-height:60vh;margin-top:8px">
               <table>
-                <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Time</th><th>Method</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th id="idHead">ID</th><th>Phone</th><th>Status</th><th>Time</th><th>Method</th><th></th></tr></thead>
                 <tbody id="sheetBody"></tbody>
               </table>
             </div>
@@ -195,14 +196,17 @@
         <!-- Forum -->
         <section id="tab-forum" class="card hidden">
           <h2>Questions & comments</h2>
-          <p class="muted small">Anonymous posts are fully anonymous — not even you can see who wrote them. Most 👍 first.</p>
+          <p class="muted small">Anonymous posts are fully anonymous — not even you can see who wrote them. Yours first, then most 👍.</p>
+          <textarea id="lecPost" rows="2" maxlength="1000" dir="auto" aria-label="Write to the class" placeholder="Write to the class: an announcement, an answer or a question…"></textarea>
+          <button class="primary small-btn" id="lecPostBtn" style="margin:6px 0 10px">Post as lecturer</button>
           <div id="forumList" class="muted">No posts yet.</div>
         </section>
 
-        <!-- Materials & AI -->
-        <section id="tab-mat" class="hidden">
+        <!-- AI: only for the lecturer -->
+        <section id="tab-ai" class="hidden">
           <div class="grid">
             <div class="card">
+              <p class="small" style="margin-top:0">AI model: <b id="aiName"></b> · <button class="link small" id="aiChange" style="padding:0">Change</button></p>
               <h2>🎙 Teaching feedback <span class="muted small">(only you)</span></h2>
               <p class="muted small">Upload the class <b>recording</b> (audio or video; needs a Gemini or OpenAI key), or a transcript
                 (.vtt / .srt / .txt), or paste the transcript.
@@ -220,6 +224,15 @@
               <div id="aiOut" class="md"></div>
             </div>
             <div class="card">
+              <h2>Saved reports</h2>
+              <div id="reportList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Materials: what the class gets -->
+        <section id="tab-mat" class="hidden">
+            <div class="card">
               <h2>📁 Materials</h2>
               <input id="matTitle" placeholder="Title (optional)">
               <input type="file" id="matFile" style="margin-top:6px" accept=".txt,.md,.csv,.vtt,.srt,.py,.java,.js">
@@ -230,7 +243,6 @@
               </div>
               <div id="matList" style="margin-top:10px"></div>
             </div>
-          </div>
         </section>
       </div>
     </section>
@@ -242,14 +254,13 @@
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">⚙ Settings</h2><button class="small-btn" id="settingsClose">✕</button></div>
     <h2 style="margin-top:14px">🤖 AI provider</h2>
-    <label for="provSel">Provider</label>
-    <select id="provSel"></select>
+    <div class="tabs" id="provs" role="group" aria-label="AI provider" style="margin:0"></div>
     <label for="modelSel">Model</label>
     <select id="modelSel"></select>
     <input id="modelCustom" class="hidden" placeholder="Custom model ID" style="margin-top:6px">
     <label for="apiKey">API key <span id="keyMask" class="muted"></span></label>
     <input id="apiKey" type="password" autocomplete="off" placeholder="Paste a new key (leave empty to keep the saved one)">
-    <p class="muted small">The key is stored on this server only and never shown again.</p>
+    <p class="muted small"><a id="keyLink" target="_blank" rel="noopener"></a> The key is stored on this server only and never shown again.</p>
     <div class="toolbar">
       <button class="primary" id="saveAiBtn">Save</button>
       <button id="testAiBtn">Test connection</button>
@@ -295,8 +306,16 @@
       <label for="asFile">The assignment itself (Word, PDF or text) — or paste it below</label>
       <input type="file" id="asFile" accept=".docx,.pdf,.txt,.md">
       <textarea id="asText" rows="3" placeholder="…or paste the assignment and its requirements / rubric" style="margin-top:6px"></textarea>
-      <label for="asDeadline">Deadline (optional)</label>
-      <input type="datetime-local" id="asDeadline" style="max-width:260px">
+      <label id="dlLabel">Deadline (optional)</label>
+      <div class="toolbar"><button class="small-btn" id="dlBtn" aria-labelledby="dlLabel dlBtn" aria-expanded="false"></button>
+        <button class="link small hidden" id="dlClear">Remove</button></div>
+      <div id="dlCal" class="cal hidden">
+        <div class="row"><b class="grow" id="dlMonth" aria-live="polite"></b>
+          <button class="small-btn" id="dlPrev" title="Previous month" aria-label="Previous month">↑</button>
+          <button class="small-btn" id="dlNext" title="Next month" aria-label="Next month">↓</button></div>
+        <div class="days" id="dlDays"></div>
+        <div class="row"><label for="dlTime" style="margin:0">Time</label><input id="dlTime" type="time" value="23:59" style="width:auto"></div>
+      </div>
       <button class="primary" id="asCreateBtn" style="margin-top:8px">Publish assignment</button>
       <p class="small bad" id="asMsg"></p>
     </div>
@@ -358,23 +377,25 @@ function nameUpload(button, input, box, msg) {
   let fromFile = null;
   const say = (text, kind) => { $(msg).textContent = text; $(msg).className = "small " + kind; };
   async function read(files) {
-    const names = [], notes = [], bad = [];
+    const names = [], notes = [], bad = []; let withoutId = 0;
     say("Reading the list…", "muted");
     for (const f of files) {
       const fd = new FormData(); fd.append("file", f);
       let r;
       try { r = await api("/api/l/names", fd); } catch { r = { error: "No connection to the server. Try again" }; }
       if (!r.ok) { bad.push(`${f.name}: ${r.error || "can't be read"}`); continue; }
-      names.push(...r.names);
+      names.push(...r.names); withoutId += r.without_id;
       if (r.guessed) notes.push("The file has no column titles we know, so look over the names.");
-      if (r.twice.length) notes.push(`Two students have the same name (${r.twice.join(", ")}). Add something to tell them apart.`);
+      if (r.twice.length) notes.push(`Two students have the same name (${r.twice.join(", ")}). Add their ID numbers.`);
     }
+    if (withoutId && withoutId === names.length) notes.push("There are no ID numbers in the file, so students will pick their name instead.");
+    else if (withoutId) notes.push(`${withoutId} students have no ID number and can't join until you add it.`);
     if (names.length) {
       const typed = $(box).value.trim();  // a second choice replaces the first file, but never what was typed
       $(box).value = [...(typed && typed !== fromFile ? [typed] : []), ...names].join("\n");
       fromFile = names.join("\n"); $(box).rows = 10;
     }
-    say([...bad, ...(names.length ? [`Found ${names.length} names. Check them, then save.`] : []), ...new Set(notes)].join(" "),
+    say([...bad, ...(names.length ? [`Found ${names.length} students. Check them, then save.`] : []), ...new Set(notes)].join(" "),
       bad.length ? "bad" : notes.length ? "warn" : "ok");
   }
   $(button).onclick = () => $(input).click();
@@ -386,7 +407,7 @@ nameUpload("cUpload", "cFile", "cNames", "cFileMsg");
 nameUpload("rosterUpload", "rosterFile", "rosterText", "rosterMsg");
 $("cSample").onclick = () => {
   if (!$("cName").value) $("cName").value = "Trial course";
-  $("cNames").value = ["Noa Levi", "Daniel Cohen", "Maya Mizrahi", "Yonatan Peretz", "Tamar Biton", "Omer Katz"].join("\n");
+  $("cNames").value = {{ sample | tojson }}.join("\n"); $("cNames").rows = 10;
 };
 $("cCreate").onclick = async () => {
   $("cCreate").disabled = true; $("cMsg").textContent = "";
@@ -394,7 +415,7 @@ $("cCreate").onclick = async () => {
   $("cCreate").disabled = false;
   if (!r.ok) { $("cMsg").textContent = r.error; return; }
   prefs.courseId = r.id; prefs.startHidden = false; savePrefs(); lectureId = null; L = null;
-  toast(r.count ? `Course created with ${r.count} students` : "Course created. Add the names on the left");
+  toast(r.count ? `Course created with ${r.count} students` : "Course created. Add the students on the left");
   await loadCourses(r.id); refresh();
 };
 function renderStart() {
@@ -453,7 +474,7 @@ $("renameBtn").onclick = async () => {
 // ---------- tabs ----------
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
   $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["att", "polls", "forum", "mat"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["att", "polls", "forum", "mat", "ai"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
 });
 
 // ---------- check-in window: sound or QR, open until the lecturer ends it ----------
@@ -532,21 +553,24 @@ function renderSheet() {
   const late = rows.filter(r => r.status === "late").length;
   $("lateCount").textContent = late ? `· ${late} late` : "";
   $("rosterCount").textContent = rows.length;
-  $("sheetBody").innerHTML = rows.filter(r => !f || r.name.toLowerCase().includes(f)).map(r => `<tr>
-      <td>${esc(r.name)}</td>
-      <td title="${r.registered ? "A phone is linked to this name" : "No phone linked yet"}">${r.registered ? "📱" : '<span class="muted">—</span>'}</td>
+  const ids = rows.some(r => r.id_number), digits = f.replace(/[\s-]/g, "");
+  // any part of the name or of the number; the number is shown by its last digits only, because this screen is projected
+  $("idHead").classList.toggle("hidden", !ids);
+  $("sheetBody").innerHTML = rows.filter(r => !f || r.name.toLowerCase().includes(f) || (/^\d+$/.test(digits) && r.id_number.includes(digits))).map(r => `<tr>
+      <td>${esc(r.name)}</td>${ids ? `<td class="muted small">${r.id_number ? "•••••" + esc(r.id_number.slice(-4)) : "missing"}</td>` : ""}
+      <td title="${r.registered ? "A phone is linked to this student" : "No phone linked yet"}">${r.registered ? "📱" : '<span class="muted">—</span>'}</td>
       <td><select class="status" data-sid="${esc(r.student_id)}">
         ${["present", "late", "absent"].map(s => `<option value="${s}" ${r.status === s ? "selected" : ""}>${s[0].toUpperCase() + s.slice(1)}</option>`).join("")}
       </select></td>
       <td>${fmtTime(r.at)}</td><td>${esc(r.method)}</td>
-      <td>${r.registered ? `<button class="small-btn" data-reset="${esc(r.student_id)}" title="Someone else took this name, or a new phone">reset phone</button>` : ""}</td></tr>`).join("");
+      <td>${r.registered ? `<button class="small-btn" data-reset="${esc(r.student_id)}" title="Someone else registered as this student, or a new phone">reset phone</button>` : ""}</td></tr>`).join("");
   $("sheetBody").querySelectorAll("select.status").forEach(s => {
     const color = { present: "var(--ok)", late: "var(--warn)", absent: "var(--bad)" }[s.value];
     s.style.color = color; s.style.fontWeight = 600;
     s.onchange = async () => { await api(`/api/l/lectures/${lectureId}/status`, { student_id: s.dataset.sid, status: s.value }); refresh(); };
   });
   $("sheetBody").querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
-    if (confirm("Free this name? The student will pick it again on their own phone.")) { await api("/api/l/devices/reset", { student_id: b.dataset.reset }); refresh(); }
+    if (confirm("Disconnect this student's phone? They will register again on their own phone.")) { await api("/api/l/devices/reset", { student_id: b.dataset.reset }); refresh(); }
   });
 }
 $("filter").oninput = renderSheet;
@@ -626,7 +650,7 @@ function renderForum() {
   const typed = {};  // keep half-written replies across the 2.5 s refresh
   $("forumList").querySelectorAll("[data-replyin]").forEach(i => { if (i.value) typed[i.dataset.replyin] = i.value; });
   $("forumList").innerHTML = ps.length ? ps.map(p => `<div class="post">
-    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${esc(p.author)}</span><span>👍 ${p.votes}</span>
+    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? `<b class="ok">🎓 You (lecturer)</b>` : esc(p.author)}</span><span>👍 ${p.votes}</span>
       <button class="small-btn" data-delpost="${p.id}">🗑</button></div>
     <div style="color:var(--fg)">${esc(p.text)}</div>
     ${p.replies.map(r => `<div class="reply small"><b>Lecturer:</b> ${esc(r.text)} <button class="small-btn" data-delreply="${r.id}" style="float:right">✕</button></div>`).join("")}
@@ -646,15 +670,29 @@ function renderForum() {
   if (focused) $("forumList").querySelector(`[data-replyin="${focused}"]`)?.focus();
 }
 
-// ---------- materials & AI ----------
+$("lecPostBtn").onclick = async () => {
+  const text = $("lecPost").value.trim(); if (!text) return;
+  const r = await api(`/api/l/lectures/${lectureId}/posts`, { text });
+  if (!r.ok) return alert(r.error || "Not sent. Try again");
+  $("lecPost").value = "";
+  toast(L.lecture.state === "draft" ? "Posted. Students see it when you open the lecture" : "Posted to the class"); refresh();
+};
+
+// ---------- materials (for the class) and AI reports (for the lecturer) ----------
+const isAi = m => m.kind === "report" || m.kind === "transcript";
 function renderMaterials() {
-  const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.id));
-  $("matList").innerHTML = L.materials.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
+  $("aiName").textContent = L.llm;
+  renderDocs("matList", L.materials.filter(m => !isAi(m)), "No materials yet.");
+  renderDocs("reportList", L.materials.filter(isAi), "No reports yet.");
+}
+function renderDocs(list, items, empty) {
+  const opened = new Set([...$(list).querySelectorAll("details[open]")].map(d => d.dataset.id));
+  $(list).innerHTML = items.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
       ${m.kind === "report" ? "🤖" : "📄"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it" : "only you"}</span>
       <button class="small-btn" data-delmat="${m.id}" style="float:right">🗑</button></summary>
       <div class="md small">${m.kind === "report" ? md(m.content) : `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>`}</div></details>`).join("")
-    || '<p class="muted small">No materials yet.</p>';
-  $("matList").querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
+    || `<p class="muted small">${empty}</p>`;
+  $(list).querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
     e.preventDefault(); if (confirm("Delete?")) { await api(`/api/l/materials/${b.dataset.delmat}/delete`, {}); refresh(); }
   });
 }
@@ -678,7 +716,7 @@ async function runRecording(file) {
     let job;
     try { job = await api(`/api/l/jobs/${r.job}`); } catch { job = { state: "running", step: "Reconnecting…" }; }
     if (job.state === "done") {
-      $("aiEngine").textContent = `Engine: ${job.result.engine}${job.result.note ? " · " + job.result.note : ""} · transcript and report saved in Materials`;
+      $("aiEngine").textContent = `Engine: ${job.result.engine}${job.result.note ? " · " + job.result.note : ""} · transcript and report saved`;
       $("aiOut").innerHTML = md(job.result.report); refresh(); return;
     }
     if (job.state !== "running") { $("aiOut").textContent = "⚠ " + (job.error || "Something went wrong. Try again"); return; }
@@ -699,42 +737,49 @@ async function runAi(path, extra = {}) {
   $("aiOut").textContent = "Working…"; $("aiEngine").textContent = "";
   const r = await api(path, fd);
   if (!r.ok) { $("aiOut").textContent = "⚠ " + r.error; return; }
-  $("aiEngine").textContent = `Engine: ${r.engine}${r.note ? " · " + r.note : ""} · saved in Materials`;
+  $("aiEngine").textContent = `Engine: ${r.engine}${r.note ? " · " + r.note : ""} · saved`;
   $("aiOut").innerHTML = md(r.report); refresh();
 }
 $("feedbackBtn").onclick = () => whileBusy(() => isRecording($("trFile").files[0])
   ? runRecording($("trFile").files[0]) : runAi(`/api/l/lectures/${lectureId}/feedback`));
 $("summaryBtn").onclick = () => {
-  if (isRecording($("trFile").files[0])) { $("aiOut").textContent = "Press “Get teaching feedback” first: it saves the transcript in Materials. Then paste the transcript here."; return; }
+  if (isRecording($("trFile").files[0])) { $("aiOut").textContent = "Press “Get teaching feedback” first: it saves the transcript under Saved reports. Then paste the transcript here."; return; }
   whileBusy(() => runAi(`/api/l/lectures/${lectureId}/summary`, { visible: $("summaryVisible").checked }));
 };
 // ---------- settings (AI provider + sound) ----------
-let settings = null;
+let settings = null, provider = "";
+$("aiChange").onclick = () => openSettings();
 async function openSettings() {
   settings = await api("/api/l/settings");
-  $("provSel").innerHTML = Object.entries(settings.catalog).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("");
-  $("provSel").value = settings.provider;
-  fillModels(settings.model);
+  $("provs").innerHTML = Object.entries(settings.catalog).map(([k, v]) => `<button data-prov="${k}">${esc(v.label)}</button>`).join("");
+  $("provs").querySelectorAll("button").forEach(b => b.onclick = () => chooseProvider(b.dataset.prov, b.dataset.prov === settings.provider ? settings.model : ""));
+  chooseProvider(settings.provider, settings.model);
   $("keyMask").textContent = settings.key_set ? `(saved: ${settings.key_mask})` : "(none saved)";
   $("apiKey").value = ""; $("aiMsg").textContent = "";
   $("publicUrl").value = publicUrl; $("publicMsg").textContent = "";
   $("settingsModal").classList.remove("hidden");
 }
+function chooseProvider(id, model) {
+  provider = id;
+  $("provs").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.prov === id));
+  $("keyLink").href = settings.catalog[id].key_url;
+  $("keyLink").textContent = `Get a ${settings.catalog[id].label} key.`;
+  fillModels(model);
+}
 function fillModels(selected) {
-  const models = settings.catalog[$("provSel").value].models;
+  const models = settings.catalog[provider].models;
   $("modelSel").innerHTML = models.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join("") + `<option value="__custom">Other (custom model ID)…</option>`;
   const known = models.some(([id]) => id === selected);
   $("modelSel").value = known ? selected : (selected ? "__custom" : models[0][0]);
   $("modelCustom").value = known ? "" : (selected || "");
   $("modelCustom").classList.toggle("hidden", $("modelSel").value !== "__custom");
 }
-$("provSel").onchange = () => fillModels("");
 $("modelSel").onchange = () => $("modelCustom").classList.toggle("hidden", $("modelSel").value !== "__custom");
 $("settingsBtn").onclick = openSettings;
 $("settingsClose").onclick = () => { $("settingsModal").classList.add("hidden"); if (lectureId) refresh(); };
 $("saveAiBtn").onclick = async () => {
   const model = $("modelSel").value === "__custom" ? $("modelCustom").value : $("modelSel").value;
-  const r = await api("/api/l/settings", { provider: $("provSel").value, model, api_key: $("apiKey").value });
+  const r = await api("/api/l/settings", { provider, model, api_key: $("apiKey").value });
   $("aiMsg").className = "small " + (r.ok ? "ok" : "bad");
   $("aiMsg").textContent = r.ok ? "Saved." : "⚠ " + r.error;
   if (r.ok) { settings = r; $("apiKey").value = ""; $("keyMask").textContent = r.key_set ? `(saved: ${r.key_mask})` : "(none saved)"; }
@@ -803,16 +848,49 @@ async function openAssignments() {
     if (confirm("Delete this assignment and all its submissions?")) { await api(`/api/l/assignments/${b.dataset.delas}/delete`, {}); openAssignments(); }
   });
 }
+// Our own small calendar: the arrows of the browser's calendar can't be changed. Up = earlier, down = later.
+let deadline = null, month = null;
+function renderDeadline() {
+  $("dlBtn").textContent = deadline ? "📅 " + fmtDate(deadline / 1000) : "📅 Choose a date";
+  $("dlClear").classList.toggle("hidden", !deadline);
+  if (!month) return;
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  $("dlMonth").textContent = month.toLocaleDateString("en", { month: "long", year: "numeric" });
+  $("dlPrev").disabled = month <= today;
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  $("dlDays").innerHTML = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(d => `<span class="muted small">${d}</span>`).join("")
+    + "<span></span>".repeat(month.getDay())
+    + Array.from({ length: last }, (_, i) => { const d = new Date(month.getFullYear(), month.getMonth(), i + 1);
+        return `<button data-day="${i + 1}" ${d < today ? "disabled" : ""} aria-pressed="${!!deadline && d.toDateString() === deadline.toDateString()}">${i + 1}</button>`; }).join("");
+  $("dlDays").querySelectorAll("[data-day]").forEach(b => b.onclick = () => {
+    deadline = new Date(month.getFullYear(), month.getMonth(), +b.dataset.day); setTime(); });
+}
+function setTime() {
+  const [h, m] = ($("dlTime").value || "23:59").split(":");
+  if (deadline) deadline.setHours(+h, +m, 0, 0);
+  renderDeadline();
+}
+function moveMonth(by) { month = new Date(month.getFullYear(), month.getMonth() + by, 1); renderDeadline(); }
+function showCalendar(on) {
+  $("dlCal").classList.toggle("hidden", !on); $("dlBtn").setAttribute("aria-expanded", on);
+  const d = deadline || new Date(); month = new Date(d.getFullYear(), d.getMonth(), 1); renderDeadline();
+}
+$("dlBtn").onclick = () => showCalendar($("dlCal").classList.contains("hidden"));
+$("dlPrev").onclick = () => moveMonth(-1);
+$("dlNext").onclick = () => moveMonth(1);
+$("dlTime").onchange = setTime;
+$("dlClear").onclick = () => { deadline = null; showCalendar(false); };
+renderDeadline();
 $("assignBtn").onclick = openAssignments;
 $("assignClose").onclick = () => $("assignModal").classList.add("hidden");
 $("asCreateBtn").onclick = async () => {
   const fd = new FormData();
   fd.append("title", $("asTitle").value);
   if ($("asFile").files[0]) fd.append("file", $("asFile").files[0]); else fd.append("text", $("asText").value);
-  if ($("asDeadline").value) fd.append("deadline", new Date($("asDeadline").value).getTime() / 1000);
+  if (deadline) fd.append("deadline", deadline.getTime() / 1000);
   const r = await api(`/api/l/courses/${courseId}/assignments`, fd);
   if (!r.ok) { $("asMsg").textContent = "⚠ " + r.error; return; }
-  $("asMsg").textContent = ""; $("asTitle").value = $("asText").value = $("asDeadline").value = ""; $("asFile").value = "";
+  $("asMsg").textContent = ""; $("asTitle").value = $("asText").value = ""; deadline = null; showCalendar(false); $("asFile").value = "";
   toast("Assignment published — students see it on their phones"); openAssignments();
 };
 

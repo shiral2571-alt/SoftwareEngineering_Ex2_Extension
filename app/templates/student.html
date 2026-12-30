@@ -23,16 +23,17 @@
     <button class="primary big" id="codeBtn">Continue</button>
   </section>
 
-  <!-- 1. One-time registration: pick your name (no ID numbers, SRS D-3) -->
+  <!-- 1. One-time registration: type your ID number, or pick your name if the list has no numbers (SRS D-32) -->
   <section id="registerCard" class="card hidden">
     <h2>Who are you?</h2>
     <p id="regCourse" style="margin:0"></p>
-    <p class="muted small">Only once on this phone. Your name stays linked to this phone — pick only your own.</p>
-    <label for="name">Your name (start typing)</label>
-    <input id="name" list="names" autocomplete="off">
-    <datalist id="names"></datalist>
-    <p id="regMsg" class="bad small"></p>
-    <button class="primary big" id="regBtn">Save</button>
+    <p class="muted small">Only once. This phone then stays linked to you.</p>
+    <div id="idField"><label for="idNumber">Your ID number</label>
+      <input id="idNumber" inputmode="numeric" autocomplete="off" maxlength="11"></div>
+    <div id="nameField"><label for="name">Your name (start typing)</label>
+      <input id="name" list="names" autocomplete="off"><datalist id="names"></datalist></div>
+    <p id="regMsg" class="bad small" role="alert"></p>
+    <button class="primary big" id="regBtn">Continue</button>
   </section>
 
   <!-- 2. Home: my lectures -->
@@ -99,12 +100,16 @@ let lectureId = null, stopMic = null, sent = {};
 const STATUS = { present: ["✅ You're checked in", "ok"], late: ["🕒 Marked late", "warn"], absent: ["Not checked in", "muted"] };
 
 // ---------- registration ----------
+let byId = true;
 let classCode = (location.pathname.match(/^\/c\/([^/]+)/) || [])[1] || "";
 const only = card => ["codeCard", "registerCard", "homeView", "lecView", "hwView"].forEach(id => $(id).classList.toggle("hidden", id !== card));
 async function showRegister() {
   const c = classCode ? await api("/api/class/" + classCode) : { ok: false, error: "" };
   if (!c.ok) { classCode = ""; $("codeMsg").textContent = c.error || ""; only("codeCard"); return; }
   $("regCourse").textContent = c.course;
+  byId = c.by_id;
+  $("idField").classList.toggle("hidden", !byId); $("nameField").classList.toggle("hidden", byId);
+  $("regMsg").textContent = "";
   $("names").innerHTML = c.names.map(n => `<option value="${esc(n)}">`).join("");
   only("registerCard");
 }
@@ -115,13 +120,17 @@ $("codeBtn").onclick = () => {
 $("codeIn").onkeydown = e => { if (e.key === "Enter") $("codeBtn").click(); };
 $("otherClass").onclick = () => { $("codeIn").value = $("codeMsg").textContent = ""; only("codeCard"); };
 $("regBtn").onclick = async () => {
-  if (!$("name").value.trim()) return;
-  if (!confirm(`Register this phone as “${$("name").value.trim()}”?`)) return;
-  const r = await api("/api/register", { name: $("name").value, class: classCode });
+  const typed = $(byId ? "idNumber" : "name").value.trim();
+  if (!typed) return;
+  if (!byId && !confirm(`Register this phone as “${typed}”?`)) return;
+  const r = await api("/api/register", { [byId ? "id_number" : "name"]: typed, class: classCode });
   if (!r.ok) { $("regMsg").textContent = r.error || "Something went wrong"; return; }
+  $("idNumber").value = $("name").value = "";
+  toast(`Welcome, ${r.name}`);
   classCode = ""; history.replaceState(null, "", "/");
   only("homeView"); home();
 };
+$("idNumber").onkeydown = e => { if (e.key === "Enter") $("regBtn").click(); };
 
 // ---------- home ----------
 async function home() {
@@ -318,18 +327,30 @@ function renderPolls(polls) {
 }
 
 // ---------- forum ----------
+// The keys of this phone's anonymous posts: the server doesn't know who wrote them, so only this phone can prove it.
+const postKeys = (() => { try { return JSON.parse(localStorage.getItem("postKeys")) || {}; } catch { return {}; } })();
+const savePostKeys = () => { try { localStorage.setItem("postKeys", JSON.stringify(postKeys)); } catch {} };
 function renderForum(posts) {
   $("forumList").innerHTML = posts.length ? posts.map(p => `<div class="post">
-    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${esc(p.author)}${p.mine ? " (you)" : ""}</span>
-      <button class="vote" data-vote="${p.id}" aria-pressed="${p.upvoted}" title="Me too">👍 ${p.votes}</button></div>
+    <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? '<b class="ok">🎓 Lecturer</b>' : esc(p.author) + (p.mine || postKeys[p.id] ? " (you)" : "")}</span>
+      <button class="vote" data-vote="${p.id}" aria-pressed="${p.upvoted}" title="Me too">👍 ${p.votes}</button>
+      ${p.mine || postKeys[p.id] ? `<button class="small-btn" data-delpost="${p.id}" aria-label="Delete my post" title="Delete my post">🗑</button>` : ""}</div>
     <div>${esc(p.text)}</div>
     ${p.replies.map(r => `<div class="reply small"><b>Lecturer:</b> ${esc(r.text)}</div>`).join("")}</div>`).join("")
     : '<p class="muted">No questions yet — be the first.</p>';
   $("forumList").querySelectorAll("[data-vote]").forEach(b => b.onclick = async () => { await api(`/api/post/${b.dataset.vote}/upvote`, {}); refresh(); });
+  $("forumList").querySelectorAll("[data-delpost]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.delpost;
+    if (!confirm("Delete your post, with its replies?")) return;
+    const r = await api(`/api/post/${id}/delete`, { key: postKeys[id] });
+    if (!r.ok) { toast("⚠ " + (r.error || "Not deleted. Try again")); return; }
+    delete postKeys[id]; savePostKeys(); toast("Deleted"); refresh();
+  });
 }
 $("postBtn").onclick = async () => {
   const text = $("postText").value.trim(); if (!text) return;
   const r = await api(`/api/lecture/${lectureId}/post`, { text, anonymous: $("anon").checked });
+  if (r.ok && $("anon").checked) { postKeys[r.id] = r.delete_key; savePostKeys(); }
   if (r.ok) { $("postText").value = ""; toast("Posted"); refresh(); } else toast("⚠ " + (r.error || "Not sent"));
 };
 

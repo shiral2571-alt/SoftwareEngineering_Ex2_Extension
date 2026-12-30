@@ -1,7 +1,7 @@
-"""Finds the student names in a list as lecturers really have it: exported from Moodle or the university system,
+"""Finds the students (name and ID number) in a list as lecturers really have it: exported from Moodle or the university system,
 with a title above the table, columns in any order, several sheets, or no column titles at all (D-31).
 
-It returns names only. ID numbers, emails and everything else in the file are never kept (D-3).
+It returns names and ID numbers only. Emails, phones and everything else in the file are never kept (D-32).
 """
 import csv
 import io
@@ -16,12 +16,26 @@ LAST = re.compile(r"(last|family) ?name|surname|last|(שם )?משפחה")
 GENERIC = {"name", "שם"}  # next to a last-name column, these mean the first name
 IDENTITY = re.compile(r"id|id number|student (id|number)|e-?mail( address)?|ת\.? ?ז\.?|תעודת זהות|מספר (זהות|סטודנט)|"
                       r"מס'? (זהות|סטודנט)|דוא\"?ל|מייל|אימייל|כתובת (דוא\"?ל|מייל|אימייל)")
+NATIONAL_ID = re.compile(r"id|id number|ת\.? ?ז\.?|תעודת זהות|מספר זהות|מס'? זהות")
+STUDENT_NUMBER = re.compile(r"student (id|number)|מספר סטודנט|מס'? סטודנט")
 TOTAL = re.compile(r"(grand )?total|סה\"?כ|סך הכל", re.I)
 WORD_NAME = re.compile(r"[^\W\d_][^\W\d_'’׳״\".-]*(?:[ '’׳״\".-]+[^\W\d_]+['’׳.]?){0,5}")
 
 
 def _text(cell) -> str:
+    if isinstance(cell, float) and cell.is_integer():
+        cell = int(cell)  # Excel may keep an ID number as 123456782.0
     return " ".join(str(cell).split()) if cell is not None else ""
+
+
+def clean_id(text: str) -> str:
+    """'12345678-2' → '123456782'. Excel drops leading zeros, so they are added back. Not an ID number → ''.
+
+    The check digit is not verified: some universities use their own numbers, and the demo numbers are wrong on
+    purpose, so that they can't belong to a real person.
+    """
+    digits = re.sub(r"[\s.-]", "", text)
+    return digits.zfill(9) if re.fullmatch(r"[0-9]{5,9}", digits) and digits.strip("0") else ""
 
 
 def _header(cell: str) -> str:
@@ -74,8 +88,19 @@ def _clean(name: str) -> str:
     return " ".join(reversed(parts)) if len(parts) == 2 and all(parts) else " ".join(name.split())
 
 
-def find_names(table) -> tuple[list[str], bool]:
-    """Returns (names in the order of the list, whether the columns had to be guessed)."""
+def _guess_id_column(rows: list[list[str]]) -> int | None:
+    """No column titles: long numbers, all different, that are not mobile phones (which start with 5 in Excel)."""
+    for i in range(max(map(len, rows), default=0)):
+        cells = [r[i] for r in rows if i < len(r) and r[i]]
+        ids = [clean_id(c) for c in cells if len(c) >= 7 and clean_id(c)]
+        if (len(ids) >= .8 * len(cells) and len(ids) >= .5 * len(rows) and len(set(ids)) == len(ids)
+                and not all(x.lstrip("0").startswith("5") for x in ids)):
+            return i
+    return None
+
+
+def find_students(table) -> tuple[list[tuple[str, str]], bool]:
+    """Returns ((name, ID number or '') in the order of the list, whether the columns had to be guessed)."""
     rows = [[_text(c) for c in r] for r in table[:MAX_ROWS]]
     rows = [r for r in rows if any(r)]
     columns, start = None, 0
@@ -85,11 +110,14 @@ def find_names(table) -> tuple[list[str], bool]:
             start = n + 1
             break
     guessed = columns is None
-    ids = [i for i, c in enumerate(rows[start - 1]) if IDENTITY.fullmatch(_header(c))] if not guessed else []
+    titles = [] if guessed else [_header(c) for c in rows[start - 1]]
+    ids = [i for i, t in enumerate(titles) if IDENTITY.fullmatch(t)]
+    id_column = _guess_id_column(rows) if guessed else next(
+        (i for kind in (NATIONAL_ID, STUDENT_NUMBER) for i, t in enumerate(titles) if kind.fullmatch(t)), None)
     columns = columns or _guess_columns(rows)
     if not columns:
         return [], guessed
-    names, seen = [], set()
+    students, seen = [], set()
     for row in rows[start:]:
         cell = lambda i: row[i] if i < len(row) else ""
         name = _clean(" ".join(filter(None, map(cell, columns))) if len(columns) > 1 else cell(columns[0]))
@@ -101,8 +129,8 @@ def find_names(table) -> tuple[list[str], bool]:
         person = (name.casefold(), tuple(cell(i) for i in ids) if any(cell(i) for i in ids) else tuple(row))
         if person not in seen:
             seen.add(person)
-            names.append(name)
-    return names, guessed
+            students.append((name, clean_id(cell(id_column)) if id_column is not None else ""))
+    return students, guessed
 
 
 # ------------------------------------------------------------------ reading the file itself
@@ -134,13 +162,13 @@ def _read_xlsx(data: bytes) -> list[list[list]]:
         raise ValueError("This Excel file can't be read. Open it in Excel, save it again as .xlsx, and upload that") from e
 
 
-def names_from_file(data: bytes) -> tuple[list[str], bool]:
+def students_from_file(data: bytes) -> tuple[list[tuple[str, str]], bool]:
     """The kind of file is recognised by its content, because exported files often have the wrong ending."""
     if data[:4] == b"\xd0\xcf\x11\xe0" or data.lstrip(b"\xef\xbb\xbf\r\n\t ")[:1] == b"<":
         raise ValueError("This is an old or a locked Excel file. Open it in Excel, choose Save As → Excel Workbook (.xlsx) "
                          "without a password, and upload the new file")
     tables = _read_xlsx(data) if data[:2] == b"PK" else [_read_csv(data)]
-    found = [find_names(t) for t in tables]
+    found = [find_students(t) for t in tables]
     found = [f for f in found if f[0]]
     if not found:
         raise ValueError("No names were found in this file. Check that it has a column of names, or paste them")

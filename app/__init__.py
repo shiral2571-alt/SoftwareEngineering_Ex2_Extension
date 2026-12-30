@@ -53,6 +53,7 @@ class Services:
 
 def create_app(db_path: str = "teaching_tool.db", lecturer_pin: str | None = None, llm=None) -> Flask:
     app = Flask(__name__)
+    app.json.sort_keys = False  # the order of the AI providers is ours, not alphabetical
     app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
     app.config["LECTURER_PIN"] = lecturer_pin or os.environ.get("LECTURER_PIN") or f"{secrets.randbelow(10**6):06d}"
 

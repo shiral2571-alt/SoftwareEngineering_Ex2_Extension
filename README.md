@@ -50,13 +50,13 @@ Every requirement, priority (MoSCoW) and design decision is in **[docs/SRS.md](d
 | # | Assignment feature | In the app |
 |---|---|---|
 | 1 | Automatic attendance + spreadsheet | Check-in window by sound or rotating QR; Present / Late / Absent, editable by the lecturer; live sheet + Excel per course |
-| 2 | Comments & suggestions | A forum per lecture: named or **fully anonymous** posts, lecturer replies, 👍 "me too", delete |
+| 2 | Comments & suggestions | A forum per lecture: named or **fully anonymous** posts, lecturer posts and replies, 👍 "me too", delete |
 | 3 | KISS polls | Sets of questions prepared in advance (in the app or from an xlsx/csv template): quiz with a correct answer, multiple choice, free text |
 | 4 | ML summary of class video | **Teaching feedback for the lecturer**: upload the Zoom transcript → measured pace and filler words + short AI feedback |
 | 5 | LLM homework review | The lecturer publishes an assignment (optional deadline). **Students** submit from the phone (code, Word or PDF) and get an AI review that sees the assignment and compares with the class, never revealing others' work. The **lecturer** sees every submission and review |
 
-**AI provider:** choose Claude, Gemini or OpenAI and a model in ⚙ Settings, and paste an API key. The key stays on the server. Without a key, offline fallbacks run.
-**Out of scope:** Moodle/Zoom integration, and personal data beyond names (the lecturer's list has no ID numbers). See SRS §8 for everything marked *Won't*.
+**AI provider:** choose Gemini, Claude or OpenAI and a model in ⚙ Settings, and paste an API key. The key stays on the server. Without a key, offline fallbacks run.
+**Out of scope:** Moodle/Zoom integration, and personal data beyond names and ID numbers. See SRS §8 for everything marked *Won't*.
 
 ## Run it
 ```bash
@@ -88,14 +88,14 @@ The quick-tunnel address changes on every start, so the Join QR is always the wa
 A fixed address and no tunnel: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Demo script (10 min)
-1. **Home page → Create your first course:** sign up, upload an Excel list (or use the sample names).
+1. **Home page → Create your first course:** sign up, upload an Excel list (or use the made-up students).
 2. **Prepare:** create *Lecture 6* (it starts as **Draft**, so students can't see it). Add a poll, or import one from the template.
-3. **Open** the lecture and press **📱 Join QR**. Students scan it and pick their name, once per phone.
+3. **Open** the lecture and press **📱 Join QR**. Students scan it and type their ID number, once per phone. The made-up numbers are in `data/sample_roster.csv` (8 students) and `data/demo/class_list.xlsx` (20 students, in Hebrew).
 4. **🔊 Start check-in (sound):** students tap **Check in**, and the sheet fills live. Press **■ End check-in**. Set a latecomer to **Late** by hand.
 5. Show the fallback: **🔲 Start check-in (QR)**, a code that changes every 15 s.
 6. **Polls:** press **▶ Launch** and show the live bars and the % correct.
 7. **Forum:** an anonymous question gets 👍 votes, and you reply.
-8. **Materials & AI:** upload `data/demo/lecture_transcript.vtt` and get **teaching feedback**. **📝 Assignments:** publish an assignment; a student submits `data/demo/homework/student_noa.py` from the phone and gets a review.
+8. **AI feedback:** upload `data/demo/lecture_transcript.vtt` and get **teaching feedback**. **📝 Assignments:** publish an assignment; a student submits `data/demo/homework/student_noa.py` from the phone and gets a review.
 9. **■ Close** the lecture, then show that you can still edit it, or **↺ Reopen** it. Download **⬇ Excel**.
 
 ## Tests

@@ -44,13 +44,13 @@ flowchart TB
 | C3 | **Sound channel** | `static/sound.js` | `broadcast(token)` on the laptop; `listen(onToken) → stop()` on the phone; a plausibility check on decoded text | **Composed:** ggwave 0.4.0 (MIT), WebAudio |
 | C4 | **QR channel** | `lecturer.html` | A full-screen rotating QR (`/j/<token>`) and a *Join QR* | **Composed:** qrcode-generator 1.4.4 |
 | C5 | **Web API** | `routes_account.py`, `routes_student.py`, `routes_lecturer.py`, `__init__.py` | Thin HTTP layer: parse the request, call a service, return JSON. One ownership check before every lecturer address; device cookie | **Composed:** Flask |
-| C6 | **Course & roster** | `roster.py` | Courses, students, enrollments; import from CSV or xlsx (names only) | Ours (+ openpyxl) |
+| C6 | **Course & roster** | `roster.py` | Courses, students, enrollments; import from CSV or xlsx (names and ID numbers) | Ours (+ openpyxl) |
 | C6b | **Name finder** | `name_finder.py` | Finds the names in any Excel or CSV list: titles anywhere, no titles, several sheets, repeated rows | Ours (+ openpyxl) |
 | C7 | **Identity** | `identity.py` | One name ↔ one phone per lecturer; claim, release and reset | Ours |
 | C8 | **Lecture lifecycle** | `lectures.py` | Draft → Open → Closed → Reopen, as a state machine; materials | Ours |
 | C9 | **Attendance** | `attendance.py` | Check-in windows, one-time short-lived tokens, Present / Late / Absent | Ours |
 | C10 | **Polls** | `polls.py` | Multi-question polls (quiz, choice, text), launch and close, answers, results, file import and template | Ours |
-| C11 | **Forum** | `forum.py` | Posts (named or fully anonymous), replies, 👍, delete | Ours |
+| C11 | **Forum** | `forum.py` | Posts (named, fully anonymous, or by the lecturer), replies, 👍, delete | Ours |
 | C12 | **AI gateway** | `llm.py` | The `LLMClient` interface + Claude, Gemini, OpenAI and offline clients; the settings store, with the key kept server-side | **Composed:** anthropic, google-genai, openai SDKs |
 | C13 | **AI features** | `ai_tools.py` | Teaching feedback (our prompt + measured stats) and the student summary | Ours |
 | C14 | **Export** | `export.py` | Excel workbook per course | **Composed:** openpyxl |

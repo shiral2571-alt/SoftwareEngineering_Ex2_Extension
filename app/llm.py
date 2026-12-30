@@ -12,17 +12,17 @@ from abc import ABC, abstractmethod
 # 2–3 well-known models per provider, cheapest/fastest first (SRS FR-7.1a, D-15).
 # Model names change often: verified against the providers' docs on 2026-11-16; a custom ID is also allowed.
 MODEL_CATALOG = {
-    "anthropic": {"label": "Anthropic Claude", "models": [
-        ("claude-haiku-5-5", "Claude Haiku 5.5 — fast, cheapest"),
-        ("claude-sonnet-5-5", "Claude Sonnet 5.5 — balanced"),
-        ("claude-opus-5-5", "Claude Opus 5.5 — strongest"),
-    ]},
-    "google": {"label": "Google Gemini", "models": [
+    "google": {"label": "Google Gemini", "key_url": "https://aistudio.google.com/apikey", "models": [
         ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite — fast, cheapest"),
         ("gemini-3.8-flash", "Gemini 3.8 Flash — balanced"),
         ("gemini-4-carbon", "Gemini 4 Carbon — strongest"),
     ]},
-    "openai": {"label": "OpenAI", "models": [
+    "anthropic": {"label": "Anthropic Claude", "key_url": "https://platform.claude.com/settings/keys", "models": [
+        ("claude-haiku-5-5", "Claude Haiku 5.5 — fast, cheapest"),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5 — balanced"),
+        ("claude-opus-5-5", "Claude Opus 5.5 — strongest"),
+    ]},
+    "openai": {"label": "OpenAI", "key_url": "https://platform.openai.com/api-keys", "models": [
         ("gpt-6-luna", "GPT-6 Luna — fast, cheapest"),
         ("gpt-6.1-sol", "GPT-6.1 Sol — balanced"),
         ("gpt-6-astra", "GPT-6 Astra — strongest"),
@@ -185,7 +185,7 @@ class LLMSettings:
     def public_view(self) -> dict:
         """What the settings screen may show. The key itself never leaves the server."""
         key = self._get("api_key")
-        return {"provider": self._get("provider") or "anthropic", "model": self._get("model"),
+        return {"provider": self._get("provider") or "google", "model": self._get("model"),
                 "key_set": bool(key), "key_mask": f"{key[:3]}…{key[-4:]}" if len(key) > 8 else ("•••" if key else ""),
                 "catalog": MODEL_CATALOG}
 

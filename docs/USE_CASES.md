@@ -36,7 +36,7 @@ flowchart LR
 ## UC-1 Set up a course
 **Story:** *As a lecturer, I want to create a course and import my class list, so that only my students can check in.*
 1. The lecturer creates a course ("+ Course").
-2. The lecturer uploads the class list (CSV or xlsx): a `name` column, or first and last name. No ID numbers.
+2. The lecturer uploads the class list (CSV or xlsx): names and ID numbers, in any order of columns.
 3. The system shows "Imported N students".
 
 **Alternatives:** the file has no name column, or contains duplicate names → a clear error is shown and nothing is imported (E12).
@@ -55,12 +55,12 @@ flowchart LR
 ## UC-3 Register a phone
 **Story:** *As a student, I want to identify myself once, so that I never type anything again.*
 1. The student scans the projector's *Join QR*, or types the class code on the home page.
-2. The student starts typing their name and picks it from the list, then confirms.
-3. The server links the name to this phone (HttpOnly cookie).
+2. The student types their ID number. If the course list has no ID numbers, they pick their name instead.
+3. The server links the student to this phone (HttpOnly cookie).
 
 **Alternatives:**
-- The name is already linked to another phone → refused. The lecturer resets it (E4).
-- The student picked the wrong name → they pick the right one, and the wrong one is released (E5).
+- The student is already linked to another phone → refused. The lecturer resets it (E4).
+- The number is not on the class list → refused, with an explanation. A wrong name or number that was accepted → registering again releases it (E5).
 
 **Covers:** FR-4.1, FR-4.2, FR-4.9
 

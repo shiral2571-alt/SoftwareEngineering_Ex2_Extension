@@ -4,6 +4,7 @@ COPY requirements-cloud.txt .
 RUN pip install --no-cache-dir -r requirements-cloud.txt
 COPY app app
 COPY wsgi.py .
+COPY data/sample_roster.csv data/
 RUN useradd --create-home tool && mkdir /data && chown tool /data
 USER tool
 ENV DB_PATH=/data/teaching_tool.db

@@ -10,11 +10,15 @@ from .export import ExcelExporter
 from .lectures import LectureStateError
 from .llm import LLMError, test_connection
 from .recordings import MAX_RECORDING_MB, check_can_transcribe, media_type, save_temporarily, transcribe_and_review
-from .name_finder import names_from_file
+from .name_finder import students_from_file
 from .polls import Question, parse_poll_file, template_csv
-from .roster import FileRosterSource, PastedRosterSource, normalize_name
+from .roster import FileRosterSource, PastedRosterSource, names_without_id_twice
 from .routes_account import current_lecturer, lecturer_guard
 from .textfiles import extract_text
+
+# Fictional students. Their ID numbers have a wrong check digit, so they can't belong to a real person.
+SAMPLE_LIST = [f"{name}, {number}" for name, number in
+               students_from_file((Path(__file__).parent.parent / "data" / "sample_roster.csv").read_bytes())[0]]
 
 
 def register(app, svc):
@@ -39,7 +43,8 @@ def register(app, svc):
     # ------------------------------------------------------------------ page
     @app.get("/lecturer")
     def lecturer_page():
-        return render_template("lecturer.html", me=current_lecturer(svc), unclaimed=bool(svc.accounts.unclaimed()))
+        return render_template("lecturer.html", me=current_lecturer(svc), unclaimed=bool(svc.accounts.unclaimed()),
+                               sample=SAMPLE_LIST)
 
     # ------------------------------------------------------------------ courses
     @app.get("/api/l/courses")
@@ -63,15 +68,15 @@ def register(app, svc):
     @app.post("/api/l/names")
     @lecturer_only
     def names_read():
-        """The names in an uploaded list, for the lecturer to check. Nothing is saved, and the file is not kept."""
+        """The students in an uploaded list, for the lecturer to check. Nothing is saved, and the file is not kept."""
         f = request.files.get("file") or abort(400, "Choose an Excel or CSV file")
         try:
-            names, guessed = names_from_file(f.read())
+            people, guessed = students_from_file(f.read())
         except ValueError as e:
             abort(400, str(e))
-        keys = [normalize_name(n) for n in names]
-        twice = sorted({n for n, k in zip(names, keys) if keys.count(k) > 1})
-        return jsonify(ok=True, names=names, guessed=guessed, twice=twice)
+        lines = [f"{name}, {number}" if number else name for name, number in people]
+        return jsonify(ok=True, names=lines, guessed=guessed, twice=names_without_id_twice(people),
+                       without_id=sum(not number for _, number in people))
 
     @app.post("/api/l/courses/<int:course_id>/roster")
     @lecturer_only
@@ -122,8 +127,9 @@ def register(app, svc):
         lec = lecture_or_404(lecture_id)
         students = svc.roster.students_of(lec["course_id"])
         rows, registered = svc.attendance.sheet(lecture_id, students), svc.devices.registered_ids()
-        for r in rows:
+        for r, s in zip(rows, students):
             r["registered"] = r["student_id"] in registered
+            r["id_number"] = s.id_number  # for the search; the page shows only the last digits (D-32)
         return jsonify(lecture=lec, checkin=svc.attendance.open_window_of(lecture_id), rows=rows,
                        polls=svc.polls.of_lecture(lecture_id), forum=svc.forum.of_lecture(lecture_id),
                        materials=svc.materials.of_lecture(lecture_id), llm=svc.llm(my_id()).name)
@@ -242,6 +248,15 @@ def register(app, svc):
         return jsonify(ok=True)
 
     # ------------------------------------------------------------------ forum
+    @app.post("/api/l/lectures/<int:lecture_id>/posts")
+    @lecturer_only
+    def forum_post(lecture_id):
+        lecture_or_404(lecture_id)
+        try:
+            return jsonify(ok=True, id=svc.forum.post_as_lecturer(lecture_id, str(body().get("text") or "")))
+        except ValueError as e:
+            abort(400, str(e))
+
     @app.post("/api/l/posts/<int:post_id>/reply")
     @lecturer_only
     def forum_reply(post_id):
@@ -312,7 +327,7 @@ def register(app, svc):
 
         def task(progress):
             out = transcribe_and_review(path, kind, llm, progress)
-            svc.materials.add(lecture_id, "file", f"Transcript of {title} (lecturer only)", out.pop("transcript"),
+            svc.materials.add(lecture_id, "transcript", f"Transcript of {title} (lecturer only)", out.pop("transcript"),
                               visible=False)
             svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
             return out

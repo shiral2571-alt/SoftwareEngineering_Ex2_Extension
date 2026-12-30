@@ -1,8 +1,8 @@
 """Device binding: the sound token proves *presence*, this proves *who*.
 
-The course list has names only (no ID numbers), so identity works like a seat label:
-the first phone that picks a name owns it. The server issues a random device token, kept in an HttpOnly
-cookie, so the phone never has to choose again. If someone else already took your name, the lecturer
+A student types their ID number once (or picks their name, if the list has no ID numbers), and identity then works
+like a seat label: the first phone that takes a student owns it. The server issues a random device token, kept in an HttpOnly
+cookie, so the phone never has to choose again. If someone else already registered as you, the lecturer
 sees it immediately (you complain) and resets it with one click.
 A phone can hold one name per lecturer, so a student with two lecturers uses the same phone in both classes.
 """

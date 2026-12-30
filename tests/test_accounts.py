@@ -15,7 +15,7 @@ from app.accounts import OWNER_SQL
 from app.llm import OfflineClient
 from app.login import AttemptLimiter
 from app.roster import PastedRosterSource
-from helpers import PASSWORD, course_of, phone, sign_up
+from helpers import ID_OF, PASSWORD, course_of, phone, sign_up
 
 
 @pytest.fixture
@@ -111,7 +111,7 @@ def test_one_phone_in_classes_of_two_lecturers(app):
     p = phone(app, "Noa Levi", course_of(a)["join_code"])
     code = course_of(b)["join_code"]
     assert p.get("/api/me").json["registered"] and not p.get(f"/api/me?class={code}").json["registered"]
-    assert p.post("/api/register", json={"name": "Maya Mizrahi", "class": code}).json["ok"]
+    assert p.post("/api/register", json={"id_number": ID_OF["Maya Mizrahi"], "class": code}).json["ok"]
     seen = []
     for lecturer in (a, b):
         lid = lecturer.post(f"/api/l/courses/{course_of(lecturer)['id']}/lectures", json={"title": "L"}).json["id"]
@@ -129,8 +129,9 @@ def test_names_need_the_class_code(app):
     visitor = app.test_client()
     assert visitor.get("/api/roster/names").status_code == 404  # used to list every student on the server
     assert visitor.get("/api/class/WRONG99").status_code == 404
-    assert "Noa Levi" in visitor.get(f"/api/class/{code.lower()}").json["names"]
-    assert visitor.post("/api/register", json={"name": "Noa Levi"}).status_code == 400
+    shown = visitor.get(f"/api/class/{code.lower()}").json
+    assert shown["by_id"] and shown["names"] == []  # with ID numbers on the list, not even the names are shown
+    assert visitor.post("/api/register", json={"id_number": ID_OF["Noa Levi"]}).status_code == 400
 
 
 def test_ai_key_and_phone_address_are_per_lecturer(app, monkeypatch, tmp_path):
@@ -197,9 +198,11 @@ def test_home_page_for_visitors_and_for_students(app):
 
 
 # ------------------------------------------------------------------ the first course
-def test_names_pasted_from_excel():
+def test_students_pasted_from_excel():
     text = "ID\tFirst name\tLast name\n123456789\tNoa\tLevi\n\n 98-7 , Daniel , Cohen \nעדי כהן\n"
-    assert [s.name for s in PastedRosterSource(text).load()] == ["Noa Levi", "Daniel Cohen", "עדי כהן"]
+    students = PastedRosterSource(text + "Maya Mizrahi 12345674\n").load()
+    assert [(s.name, s.id_number) for s in students] == [("Noa Levi", "123456789"), ("Daniel Cohen", ""), ("עדי כהן", ""),
+                                                         ("Maya Mizrahi", "012345674")]
 
 
 def test_a_mistake_in_the_names_creates_nothing(app):

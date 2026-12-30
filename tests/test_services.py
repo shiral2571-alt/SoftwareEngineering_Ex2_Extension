@@ -67,9 +67,10 @@ def test_names_only_csv_gets_stable_keys():
     assert students[0].student_id == key_for_name("noa levi")  # FR-2.3: same key on re-import
 
 
-def test_csv_first_last_and_ids_are_ignored():
+def test_csv_first_last_and_id_columns():
     assert csv_list("First Name,Last Name\nNoa,Levi\n").load()[0].name == "Noa Levi"
-    assert csv_list("ID,Full Name\n1234,A B\n").load()[0].student_id == key_for_name("A B")
+    student = csv_list("ID,Full Name\n123456782,A B\n").load()[0]
+    assert (student.student_id, student.id_number) == (key_for_name("A B"), "123456782")  # the key is not the number
 
 
 def test_xlsx_roster():
@@ -87,6 +88,33 @@ def test_roster_rejects_missing_name_column_and_duplicates():
         csv_list("id,email\n1,a@b.c\n").load()
     with pytest.raises(ValueError):
         csv_list("name\nNoa Levi\nnoa levi\n").load()
+
+
+def test_adding_id_numbers_later_keeps_the_student(env):
+    roster, cid = env["roster"], env["cid"]
+    lid = open_lecture(env)
+    env["att"].set_status(lid, NOA, "present")
+    assert not roster.uses_ids(cid)
+    roster.import_into(cid, csv_list("name,id\nNoa Levi,123456782\n"))
+    assert roster.uses_ids(cid) and roster.find_by_id(cid, "12345678-2").student_id == NOA
+    roster.import_into(cid, csv_list("name\nNoa Levi\n"))                   # a list without numbers doesn't erase them
+    roster.import_into(cid, csv_list("name,id\nNoa Levi-Katz,123456782\n"))  # a new name, the same person
+    noa = roster.find_by_id(cid, "123456782")
+    assert (noa.student_id, noa.name) == (NOA, "Noa Levi-Katz") and env["att"].status_of(lid, NOA) == "present"
+    assert roster.find_by_id(cid, "") is None and roster.find_by_id(cid, "123456780") is None
+
+
+def test_two_students_with_one_name_are_told_apart_by_id(env):
+    roster, cid = env["roster"], env["courses"].create(ME, "Twins")
+    two = csv_list("name,id\nDana Katz,123456782\nDana Katz,987654321\n")
+    roster.import_into(cid, two)
+    roster.import_into(cid, two)
+    a, b = roster.find_by_id(cid, "123456782"), roster.find_by_id(cid, "987654321")
+    assert len(roster.students_of(cid)) == 2 and a.student_id != b.student_id
+    with pytest.raises(ValueError, match="two students"):
+        roster.import_into(cid, csv_list("name\nDana Katz\n"))
+    with pytest.raises(ValueError, match="twice"):
+        csv_list("name,id\nA B,123456782\nC D,123456782\n").load()
 
 
 def test_courses_have_separate_rosters(env):

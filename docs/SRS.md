@@ -28,7 +28,7 @@ A web application for **lecturers** and the **students** of their courses. Each 
 |---|---|
 | **Course** | A group of lectures with its own student list (roster) |
 | **Lecture** | One class meeting. It is an object with a lifecycle: Draft → Open → Closed (§3) |
-| **Roster** | The list of students in a course: **names only**, no ID numbers |
+| **Roster** | The list of students in a course: names and **ID numbers** (a list of names only also works) |
 | **Check-in** | A student proving presence in a lecture, by sound or by QR |
 | **Check-in window** | A short period, opened by the lecturer, during which check-in is possible |
 | **Token** | A short random code (6 characters) that the server issues for one check-in window |
@@ -116,8 +116,9 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | ID | Requirement | Priority | Demo |
 |---|---|---|---|
 | FR-2.1 | The lecturer creates courses; each course has its own roster and lectures | Must | ✅ |
-| FR-2.2 | Roster import from CSV or xlsx as the file is: the names are found under Hebrew or English titles, anywhere in the sheet, or without titles. The lecturer checks them before they are saved. ID numbers in the file are ignored | Must | ✅ |
-| FR-2.3 | Re-importing the same list keeps past attendance (stable internal key per name) | Must | ✅ |
+| FR-2.2 | Roster import from CSV or xlsx as the file is: the names and ID numbers are found under Hebrew or English titles, anywhere in the sheet, or without titles. The lecturer checks them before they are saved. Everything else in the file is ignored | Must | ✅ |
+| FR-2.3 | Re-importing the same list keeps past attendance (stable internal key per student). A list with ID numbers adds them to students who had none | Must | ✅ |
+| FR-2.4 | A student identifies with their **ID number**, once per phone. If the list has no ID numbers, they pick their name | Must | ✅ |
 
 ### 4.3 Lectures
 | ID | Requirement | Priority | Demo |
@@ -131,7 +132,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 ### 4.4 Attendance (main feature)
 | ID | Requirement | Priority | Demo |
 |---|---|---|---|
-| FR-4.1 | **Registration:** once per phone, the student picks their name from the roster. One name ↔ one phone. Another phone choosing a taken name is refused. Picking a different name on the same phone releases the old one | Must | ✅ |
+| FR-4.1 | **Registration:** once per phone, the student types their ID number (or picks their name, FR-2.4). One student ↔ one phone. Another phone choosing a taken student is refused. Picking a different name on the same phone releases the old one | Must | ✅ |
 | FR-4.2 | The lecturer can **reset** a name, for example when a student gets a new phone or someone took a name that isn't theirs | Must | ✅ |
 | FR-4.3 | **Check-in window:** the lecturer opens a short check-in window at a moment they choose, by **sound** or by **QR**. **There is no automatic stop:** the window closes only when the lecturer ends it (D-14). Whoever missed it is late | Must | ✅ |
 | FR-4.4 | **Sound check-in:** the laptop re-broadcasts a fresh token every ~10 s while the window is open. The student taps *Check in*, the **mic opens, hears one valid token and closes immediately** | Must | ✅ |
@@ -167,6 +168,8 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-6.2 | The student chooses **named** or **anonymous**. Anonymous means **fully anonymous**: no name is stored, not even for the lecturer | Must | ✅ |
 | FR-6.3 | The lecturer **replies** to a post, and students see the reply | Must | ✅ |
 | FR-6.4 | The lecturer can **delete** a post | Must | ✅ |
+| FR-6.6 | The lecturer **writes posts** to the class, not only replies. They are marked *Lecturer* and shown first | Should | ✅ |
+| FR-6.7 | A student can **delete their own post**, also an anonymous one: only the phone that wrote it holds the key, and no name is stored | Should | ✅ |
 | FR-6.5 | 👍 "Me too" on a question, so the lecturer sees what matters most to the class | Should | ✅ |
 
 ### 4.7 AI tools
@@ -223,7 +226,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | NFR-2 | Usability | The lecturer starts a check-in window with **one click** |
 | NFR-3 | Performance | 40 phones complete check-in within **60 seconds** of the window opening |
 | NFR-4 | Privacy | The microphone is open **only** during the student's own check-in: at most 2 minutes when the student gets ready early, usually a few seconds, and it always closes right after a valid code. Sound is decoded **inside the phone's browser**; only the 6-character token reaches the server |
-| NFR-5 | Privacy | Only names are stored; no ID numbers. Fully anonymous posts store no student reference |
+| NFR-5 | Privacy | Only names and ID numbers are stored. Phones never receive an ID number, and the lecturer's screen, which is projected, shows only its last 4 digits (the search accepts any part of it). Fully anonymous posts store no student reference |
 | NFR-6 | Security | API keys stay on the server, and the lecturer pages require the PIN |
 | NFR-7 | Security | Students cannot fake attendance from outside the room: tokens are short-lived and issued only while a window is open, and QR codes rotate |
 | NFR-8 | Reliability | There is always a fallback: sound → QR → manual. An AI failure never blocks the rest of the app |
@@ -291,6 +294,8 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-29 | 2026-12-29 | **Lecturer accounts, and ownership checked in one place.** Every course belongs to a lecturer; one check before every lecturer address finds the owner of the course, lecture, poll... in it. Students are separate per lecturer, even with the same name | A product serves more than one lecturer. Checking in each function is easy to forget once. Sharing students by name would let anyone add a real student's name to a new course, free it, and enter as that student. The old list of names was also open to anyone who had the address |
 | D-30 | 2026-12-29 | **No emails are sent.** The email is only a sign-in name, and whoever runs the server resets a forgotten password (`tools/reset_password.py`) | Sending mail needs another service. The price: addresses are not verified, and there is no self-service reset |
 | D-31 | 2026-12-29 | **The app finds the names in the lecturer's own file by rules, and shows them before saving.** No AI | A lecturer should not have to prepare a file. Rules are free, work offline and send no student data anywhere. A guess can be wrong, so a person confirms. Until now an ID column was used as the student's key; it is now ignored, as D-3 promised |
+| D-32 | 2026-12-30 | **Students identify by ID number** (replaces D-3). A list without ID numbers still works by name | Two students can share a name, and a public list of names let anyone pick someone else. Now the class code shows no names, and only the student is likely to know the number. It is not a password: a friend who knows it can still register first, and the lecturer then resets the phone. The demo lists use made-up numbers with a wrong check digit, so they can't belong to a real person |
+| D-33 | 2026-12-30 | **Materials and AI feedback are separate tabs** | Materials are for the class and AI reports are for the lecturer. Reports are now listed in the AI tab |
 | D-24 | 2026-11-23 | The lecturer's batch review tool (upload all files at once, similarity table) was **removed** | The assignments flow (§4.7.4) covers feature 5 for both students and lecturers: every submission and its review is kept, and the lecturer sees them all. Two tools for the same job confused users. A numeric similarity table was not wanted (D-22) |
 | D-16 | 2026-11-17 | Students can **get ready before** the lecturer starts the sound (FR-4.4a), with a 2-minute limit | Real-phone test: the *Check in* button appeared only after the sound had started, so the first broadcast was missed and the flow felt clumsy. Listening early fixes this, and the time limit keeps the privacy promise (NFR-4) |
 

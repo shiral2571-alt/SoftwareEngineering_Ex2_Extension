@@ -48,6 +48,8 @@ as random **presence pulses**, so attendance measures *being there*, not just *a
 | Check-in and leave | Random pulses during the lecture (Idea 2) |
 
 ### 5a. Identity without ID numbers (decided 2026-11-13)
+> Replaced on 2026-12-30: students now identify by ID number (SRS D-32).
+
 The lecturer's student list has **names only**: ID numbers were removed for privacy (assignment Q&A #6).
 - The student picks their name from the list once. The server issues a random device token in an HttpOnly cookie.
 - **One name ↔ one phone.** The first phone to pick a name owns it, and another phone picking the same name is refused.

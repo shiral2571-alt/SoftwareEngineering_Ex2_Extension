@@ -1,4 +1,7 @@
 """Student (phone) routes."""
+import hashlib
+import hmac
+
 from flask import abort, jsonify, redirect, render_template, request, session
 
 from .homework import review_submission
@@ -34,18 +37,25 @@ def register(app, svc):
 
     @app.get("/api/class/<code>")
     def class_info(code):
-        """The names to choose from. Only someone who has the class code can see them (D-29)."""
+        """How to identify in this class. Names are shown only if the list has no ID numbers, and only to someone who
+        has the class code (D-29, D-32)."""
         course = svc.courses.by_code(code) or abort(404, "No class has this code. Check it, or scan the QR on the screen")
-        return jsonify(ok=True, code=course["join_code"], course=course["name"],
-                       names=[s.name for s in svc.roster.students_of(course["id"])])
+        by_id = svc.roster.uses_ids(course["id"])
+        return jsonify(ok=True, code=course["join_code"], course=course["name"], by_id=by_id,
+                       names=[] if by_id else [s.name for s in svc.roster.students_of(course["id"])])
 
     @app.post("/api/register")
     def register_phone():
         d = request.get_json(force=True)
         course = svc.courses.by_code(str(d.get("class") or "")) or abort(400, "Scan the class QR code again")
-        student = svc.roster.find_by_name(course["id"], str(d.get("name") or ""))
+        if svc.roster.uses_ids(course["id"]):
+            student = svc.roster.find_by_id(course["id"], str(d.get("id_number") or ""))
+            problem = "This ID number is not on the class list. Check it, or ask the lecturer"
+        else:
+            student = svc.roster.find_by_name(course["id"], str(d.get("name") or ""))
+            problem = "Choose your name from the list"
         if student is None:
-            return jsonify(ok=False, error="Choose your name from the list"), 400
+            return jsonify(ok=False, error=problem), 400
         old = svc.devices.student_for(phone(), course["lecturer_id"])
         if old and old != student:  # FR-4.9: no switching names after checking someone in during an open lecture
             for lec in svc.lectures.visible_to_student(svc.roster.courses_of(old.student_id)):
@@ -122,14 +132,27 @@ def register(app, svc):
         ok = svc.polls.answer(question_id, s.student_id, int(opt) if opt is not None else None, d.get("text"))
         return jsonify(ok=ok)
 
+    def delete_key(post_id):
+        """Proves that a phone wrote an anonymous post. Only the phone keeps it, so the server still doesn't know who (D-8)."""
+        return hmac.new(app.secret_key.encode(), f"delete post {post_id}".encode(), hashlib.sha256).hexdigest()
+
     @app.post("/api/lecture/<int:lecture_id>/post")
     def post(lecture_id):
         _, s = visible_lecture(lecture_id)
         d = request.get_json(force=True)
         try:
-            svc.forum.post(lecture_id, s.student_id, d.get("text", ""), bool(d.get("anonymous")))
+            post_id = svc.forum.post(lecture_id, s.student_id, d.get("text", ""), bool(d.get("anonymous")))
         except ValueError as e:
             abort(400, str(e))
+        return jsonify(ok=True, id=post_id, delete_key=delete_key(post_id))
+
+    @app.post("/api/post/<int:post_id>/delete")
+    def delete_my_post(post_id):
+        _, s = visible_lecture(svc.forum.lecture_of_post(post_id))
+        key = str((request.get_json(force=True, silent=True) or {}).get("key") or "")
+        if svc.forum.author_of(post_id) != s.student_id and not hmac.compare_digest(key.encode(), delete_key(post_id).encode()):
+            abort(403, "You can only delete your own posts")
+        svc.forum.delete_post(post_id)
         return jsonify(ok=True)
 
     # ------------------------------------------------------------------ homework (feature 5, FR-7.16–7.21)

@@ -28,7 +28,7 @@ table { width:100%; border-collapse:collapse; font-size:.9rem; }
 th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
 th { position:sticky; top:0; background:var(--card); }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-.tabs button[aria-selected="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+.tabs button[aria-selected="true"], .tabs button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
 .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; }
 .stat { font-size:2rem; font-weight:700; }
 .comment { border-bottom:1px solid var(--line); padding:8px 0; }
@@ -40,8 +40,8 @@ th { position:sticky; top:0; background:var(--card); }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 16px; border-radius:10px; z-index:20; max-width:90vw; }
 
 /* ---- v2: courses, lecture states, polls builder, forum ---- */
-.layout { display:grid; grid-template-columns:260px 1fr; gap:14px; align-items:start; }
-@media (max-width: 800px) { .layout { grid-template-columns:1fr; } }
+.layout { display:grid; grid-template-columns:260px minmax(0,1fr); gap:14px; align-items:start; }
+@media (max-width: 800px) { .layout { grid-template-columns:minmax(0,1fr); } }
 .lec-item { display:block; width:100%; text-align:left; margin-bottom:6px; padding:10px 12px; }
 .lec-item[aria-current="true"] { outline:2px solid var(--accent); }
 .state { display:inline-block; padding:1px 8px; border-radius:99px; font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
@@ -73,3 +73,8 @@ button.small, .small-btn { padding:5px 10px; font-size:.85rem; }
 .start li { border-top:3px solid var(--line); padding-top:8px; font-size:.9rem; color:var(--muted); }
 .start li.done { border-color:var(--ok); } .start li.next { border-color:var(--accent); color:var(--fg); }
 @media (max-width: 800px) { .start ol { grid-template-columns:1fr; } }
+.cal { max-width:320px; border:1px solid var(--line); border-radius:12px; padding:12px; margin-top:6px; }
+.cal .days { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin:8px 0; text-align:center; }
+.cal .days button { padding:8px 0; border-color:transparent; background:none; min-width:0; }
+.cal .days button:disabled { opacity:.35; }
+.cal .days button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }

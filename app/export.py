@@ -44,20 +44,24 @@ class ExcelExporter:
         lectures = [l for l in reversed(self.lectures.of_course(course_id)) if l["state"] != "draft"]
 
         # Overview: students × lectures
-        header = ["Name"] + [f"#{l['id']} {l['title']}" for l in lectures] + ["Present", "Late", "Rate"]
+        # ID numbers are kept as text, so Excel doesn't drop a leading zero
+        ids = any(s.id_number for s in students)
+        who, first = (["Name", "ID number"] if ids else ["Name"]), 3 if ids else 2
+        header = who + [f"#{l['id']} {l['title']}" for l in lectures] + ["Present", "Late", "Rate"]
         rows = []
         for s in students:
             st = [LABEL[self.attendance.status_of(l["id"], s.student_id)] for l in lectures]
             present, late = st.count("Present"), st.count("Late")
-            rows.append([s.name, *st, present, late,
+            rows.append([s.name, *([s.id_number] if ids else []), *st, present, late,
                          f"{round(100 * (present + late) / len(lectures))}%" if lectures else ""])
-        _sheet(wb, "Overview", header, rows, status_cols=range(2, 2 + len(lectures)))
+        _sheet(wb, "Overview", header, rows, status_cols=range(first, first + len(lectures)))
 
         poll_rows, forum_rows = [], []
         for l in lectures:
             sheet = self.attendance.sheet(l["id"], students)
-            _sheet(wb, f"L{l['id']} {l['title']}", ["Name", "Status", "Time", "Method"],
-                   [[r["name"], LABEL[r["status"]], _fmt(r["at"]), r["method"]] for r in sheet], status_cols=(2,))
+            _sheet(wb, f"L{l['id']} {l['title']}", [*who, "Status", "Time", "Method"],
+                   [[r["name"], *([s.id_number] if ids else []), LABEL[r["status"]], _fmt(r["at"]), r["method"]]
+                    for r, s in zip(sheet, students)], status_cols=(first,))
             for p in self.polls.of_lecture(l["id"]):
                 for q in p["questions"]:
                     if q["kind"] == "text":

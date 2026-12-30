@@ -1,8 +1,8 @@
 """Courses and their rosters. Loaded from a file, not from Moodle (SRS CON-1, FR-2.x).
 
-The lecturer's real list has **names only**: student ID numbers were removed for privacy (SRS D-3).
-Every student gets an internal key derived from the name. ID numbers in a file are ignored.
-A student who appears in two courses of one lecturer is the same person (same name → same key → same phone).
+Students identify themselves by ID number (SRS D-32). A list without ID numbers also works: then they pick their name.
+Every student has an internal key, which is never the ID number. A student who appears in two courses of one
+lecturer is the same person (same ID number, or same name if there is none → same key → same phone).
 Two lecturers never share a student, even with the same name: otherwise one could reset the other's phones (D-29).
 """
 import hashlib
@@ -12,15 +12,16 @@ import sqlite3
 import time
 import unicodedata
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .name_finder import is_header, names_from_file
+from .name_finder import clean_id, is_header, students_from_file
 
 
 @dataclass(frozen=True)
 class Student:
     student_id: str  # internal key, never a real ID number
     name: str
+    id_number: str = field(default="", compare=False, repr=False)  # never sent to phones
 
 
 def normalize_name(name: str) -> str:
@@ -52,41 +53,53 @@ class RosterSource(ABC):
     def load(self) -> list[Student]: ...
 
 
-def students_from(names: list[str]) -> list[Student]:
-    seen = set()
-    for name in names:
-        if normalize_name(name) in seen:
-            raise ValueError(f"The name '{name}' appears twice — add something to tell them apart")
-        seen.add(normalize_name(name))
-    return [Student(key_for_name(n), n) for n in names]
+def names_without_id_twice(people: list[tuple[str, str]]) -> list[str]:
+    """Two people may share a name, but then only their ID numbers tell them apart."""
+    names = [normalize_name(n) for n, _ in people]
+    return sorted({n for (n, number), key in zip(people, names) if not number and names.count(key) > 1})
+
+
+def students_from(people: list[tuple[str, str]]) -> list[Student]:
+    numbers = [number for _, number in people if number]
+    for name, number in people:
+        if number and numbers.count(number) > 1:
+            raise ValueError(f"The ID number of '{name}' appears twice")
+    twice = names_without_id_twice(people)
+    if twice:
+        raise ValueError(f"The name '{twice[0]}' appears twice — add ID numbers, or something to tell them apart")
+    return [Student(key_for_name(n), n, number) for n, number in people]
 
 
 class FileRosterSource(RosterSource):
-    """An Excel or CSV file; name_finder.py finds the names in it."""
+    """An Excel or CSV file; name_finder.py finds the students in it."""
 
     def __init__(self, data: bytes):
         self.data = data
 
     def load(self) -> list[Student]:
-        return students_from(names_from_file(self.data)[0])
+        return students_from(students_from_file(self.data)[0])
 
 
 class PastedRosterSource(RosterSource):
-    """Names as text, one student per line; also cells copied from Excel. ID numbers are left out (D-3)."""
+    """Text, one student per line: 'Noa Levi, 123456782'. Also cells copied from Excel, in any order."""
 
     def __init__(self, text: str):
         self.text = text
 
     def load(self) -> list[Student]:
-        names = []
+        people = []
         for line in self.text.splitlines():
             cells = [" ".join(c.split()) for c in re.split(r"[\t,;]", line) if c.strip()]
-            if not names and cells and is_header(cells):
+            if not people and cells and is_header(cells):
                 continue
+            number = next(filter(None, map(clean_id, cells)), "")
             name = " ".join(c for c in cells if not re.fullmatch(r"[\d\s.-]+", c))
+            beside = re.fullmatch(r"(?:([\d-]{5,11}) )?(.*?)(?: ([\d-]{5,11}))?", name)  # 'Noa Levi 123456782'
+            if not number and clean_id(beside[1] or beside[3] or ""):
+                number, name = clean_id(beside[1] or beside[3]), beside[2]
             if name:
-                names.append(name)
-        return students_from(names)
+                people.append((name, number))
+        return students_from(people)
 
 
 # ------------------------------------------------------------------ courses
@@ -126,18 +139,44 @@ class CourseRoster:
         students = source.load()
         owner = self.db.execute("SELECT lecturer_id FROM courses WHERE id = ?", (course_id,)).fetchone()[0]
         with self.db.transaction():  # all the names or none
-            for s in students:
-                key = student_key(owner, s.student_id)
-                self.db.execute("INSERT INTO students(student_id, lecturer_id, name) VALUES (?, ?, ?) "
-                                "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name", (key, owner, s.name))
+            known = [Student(r["student_id"], r["name"], r["id_number"] or "") for r in self.db.execute(
+                "SELECT * FROM students WHERE lecturer_id = ?", (owner,))]
+            for s, key in self._match(owner, students, known):
+                self.db.execute("INSERT INTO students(student_id, lecturer_id, name, id_number) VALUES (?, ?, ?, ?) "
+                                "ON CONFLICT(student_id) DO UPDATE SET name = excluded.name, "
+                                "id_number = COALESCE(excluded.id_number, id_number)",
+                                (key, owner, s.name, s.id_number or None))
                 self.db.execute("INSERT OR IGNORE INTO enrollments(course_id, student_id) VALUES (?, ?)",
                                 (course_id, key))
         return len(students)
 
+    @staticmethod
+    def _match(owner: int, students: list[Student], known: list[Student]):
+        """Finds each listed student among the lecturer's existing ones, so past attendance stays attached (FR-2.3):
+        by ID number; otherwise by name, which is also how an ID number is added to a student who had none."""
+        by_number = {k.id_number: k.student_id for k in known if k.id_number}
+        by_name, taken = {}, {k.student_id for k in known}
+        for k in known:
+            by_name.setdefault(normalize_name(k.name), []).append(k)
+        for s in students:
+            same_name = by_name.get(normalize_name(s.name), [])
+            if s.id_number:
+                key = by_number.get(s.id_number) or next((k.student_id for k in same_name if not k.id_number), None)
+            elif len(same_name) > 1:
+                raise ValueError(f"You have two students called '{s.name}' — add the ID number")
+            else:
+                key = same_name[0].student_id if same_name else None
+            if key is None:
+                key = student_key(owner, s.student_id)
+                if key in taken:  # another person with the same name
+                    key = student_key(owner, "S" + secrets.token_hex(5))
+            taken.add(key)
+            yield s, key
+
     def students_of(self, course_id: int) -> list[Student]:
-        rows = self.db.execute("SELECT s.student_id, s.name FROM students s JOIN enrollments e "
+        rows = self.db.execute("SELECT s.student_id, s.name, s.id_number FROM students s JOIN enrollments e "
                                "ON e.student_id = s.student_id WHERE e.course_id = ? ORDER BY s.name", (course_id,))
-        return [Student(r["student_id"], r["name"]) for r in rows]
+        return [Student(r["student_id"], r["name"], r["id_number"] or "") for r in rows]
 
     def is_enrolled(self, course_id: int, student_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM enrollments WHERE course_id = ? AND student_id = ?",
@@ -149,6 +188,14 @@ class CourseRoster:
     def get(self, student_id: str) -> Student | None:
         r = self.db.execute("SELECT student_id, name FROM students WHERE student_id = ?", (student_id,)).fetchone()
         return Student(r["student_id"], r["name"]) if r else None
+
+    def uses_ids(self, course_id: int) -> bool:
+        """Students of this course identify by ID number; without any on the list, they pick their name."""
+        return any(s.id_number for s in self.students_of(course_id))
+
+    def find_by_id(self, course_id: int, id_number: str) -> Student | None:
+        wanted = clean_id(id_number)
+        return next((s for s in self.students_of(course_id) if wanted and s.id_number == wanted), None)
 
     def find_by_name(self, course_id: int, name: str) -> Student | None:
         """Exact match in this course, after normalising spaces and letter case."""

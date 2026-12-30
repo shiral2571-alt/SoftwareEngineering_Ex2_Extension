@@ -10,6 +10,7 @@ a new file is made from it and then goes through the same later steps as an old 
 | 3 | Assignments and submissions |
 | 4 | Indexes |
 | 5 | Lecturer accounts: every course and student belongs to a lecturer; a class code per course |
+| 6 | ID numbers of students (optional); forum posts by the lecturer |
 
 Versions 1-3 did not store a number, so they are recognised by their tables.
 """
@@ -19,7 +20,7 @@ import sqlite3
 
 from .roster import key_for_name, new_join_code, student_key
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS courses (
@@ -311,7 +312,13 @@ def _from_4(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_courses_lecturer ON courses(lecturer_id)")
 
 
-STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
+def _from_5(conn: sqlite3.Connection) -> None:
+    conn.execute("ALTER TABLE students ADD COLUMN id_number TEXT")  # NULL = not on the lecturer's list
+    conn.execute("CREATE UNIQUE INDEX idx_students_id_number ON students(lecturer_id, id_number)")
+    conn.execute("ALTER TABLE posts ADD COLUMN by_lecturer INTEGER NOT NULL DEFAULT 0")
+
+
+STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
 
 
 def upgrade(conn: sqlite3.Connection) -> None:

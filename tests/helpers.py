@@ -2,6 +2,7 @@
 from pathlib import Path
 
 SAMPLE = (Path(__file__).parent.parent / "data" / "sample_roster.csv").read_text(encoding="utf-8")
+ID_OF = dict(line.split(",") for line in SAMPLE.splitlines()[1:])  # name → ID number
 PASSWORD = "correct horse"
 
 
@@ -21,6 +22,6 @@ def course_of(lecturer):
 
 def phone(app, name, code):
     c = app.test_client()
-    r = c.post("/api/register", json={"name": name, "class": code})
+    r = c.post("/api/register", json={"id_number": ID_OF[name], "class": code})
     assert r.json["ok"], r.json
     return c

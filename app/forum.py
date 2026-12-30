@@ -1,4 +1,4 @@
-"""Per-lecture forum: questions and comments, lecturer replies, 👍 "me too" (SRS FR-6.x).
+"""Per-lecture forum: questions and comments, lecturer posts and replies, 👍 "me too" (SRS FR-6.x).
 
 Anonymous posts are **fully anonymous** (D-8): no student reference is stored, not even for the lecturer.
 """
@@ -19,6 +19,13 @@ class ForumService:
         return self.db.execute("INSERT INTO posts(lecture_id, student_id, text, at) VALUES (?, ?, ?, ?)",
                                (lecture_id, None if anonymous else student_id, text[:MAX_POST], self.clock())).lastrowid
 
+    def post_as_lecturer(self, lecture_id: int, text: str) -> int:
+        """An announcement or a question to the class."""
+        if not text.strip():
+            raise ValueError("Empty post")
+        return self.db.execute("INSERT INTO posts(lecture_id, text, at, by_lecturer) VALUES (?, ?, ?, 1)",
+                               (lecture_id, text.strip()[:MAX_POST], self.clock())).lastrowid
+
     def reply(self, post_id: int, text: str) -> int:
         """Lecturer reply; students see it under the post."""
         if not text.strip():
@@ -36,6 +43,11 @@ class ForumService:
         r = self.db.execute("SELECT lecture_id FROM posts WHERE id = ?", (post_id,)).fetchone()
         return r[0] if r else None
 
+    def author_of(self, post_id: int) -> str | None:
+        """None for anonymous posts and for the lecturer's."""
+        r = self.db.execute("SELECT student_id FROM posts WHERE id = ?", (post_id,)).fetchone()
+        return r[0] if r else None
+
     def toggle_upvote(self, post_id: int, student_id: str) -> bool:
         """Returns True if the student now upvotes the post."""
         cur = self.db.execute("DELETE FROM upvotes WHERE post_id = ? AND student_id = ?", (post_id, student_id))
@@ -45,17 +57,18 @@ class ForumService:
         return True
 
     def of_lecture(self, lecture_id: int, viewer_id: str | None = None) -> list[dict]:
-        """Most-upvoted first, then newest. `viewer_id` marks the viewer's own upvotes and posts."""
+        """The lecturer's posts first, then most-upvoted, then newest. `viewer_id` marks the viewer's own upvotes and posts."""
         rows = self.db.execute(
             "SELECT p.*, s.name, (SELECT COUNT(*) FROM upvotes u WHERE u.post_id = p.id) AS votes "
             "FROM posts p LEFT JOIN students s ON s.student_id = p.student_id "
-            "WHERE p.lecture_id = ? ORDER BY votes DESC, p.id DESC", (lecture_id,)).fetchall()
+            "WHERE p.lecture_id = ? ORDER BY p.by_lecturer DESC, votes DESC, p.id DESC", (lecture_id,)).fetchall()
         out = []
         for r in rows:
             replies = [dict(x) for x in self.db.execute("SELECT id, text, at FROM replies WHERE post_id = ? ORDER BY id",
                                                         (r["id"],))]
             item = {"id": r["id"], "text": r["text"], "at": r["at"], "votes": r["votes"], "replies": replies,
-                    "author": r["name"] if r["student_id"] else "Anonymous"}
+                    "lecturer": bool(r["by_lecturer"]),
+                    "author": "Lecturer" if r["by_lecturer"] else r["name"] if r["student_id"] else "Anonymous"}
             if viewer_id:
                 item["upvoted"] = self.db.execute("SELECT 1 FROM upvotes WHERE post_id = ? AND student_id = ?",
                                                   (r["id"], viewer_id)).fetchone() is not None
