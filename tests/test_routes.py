@@ -328,3 +328,18 @@ def test_editing_an_assignment_keeps_the_submissions(app, lecturer):
     assert lecturer.post(f"/api/l/assignments/{aid}", data={"title": "HW 1", "text": "new task"}).json["ok"]
     seen = noa.get("/api/my/assignments").json[0]
     assert (seen["title"], seen["instructions"], seen["deadline"]) == ("HW 1", "new task", None) and not late()
+
+
+def test_submitting_a_github_link(app, lecturer):
+    """The link is saved as it is. Without an AI key nothing is downloaded."""
+    aid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/assignments", data={"title": "HW", "text": "task"}).json["id"]
+    noa = phone(app, "Noa Levi")
+    send = lambda link: noa.post(f"/api/my/assignments/{aid}/submit", data={"link": link})
+    for bad in ("https://evil.example/a/b", "https://github.com.evil.example/a/b", "https://github.com@evil.example/a/b",
+                "javascript:alert(1)//github.com/a/b", "https://github.com/noa", "hello"):
+        assert send(bad).status_code == 400, bad
+    assert lecturer.get(f"/api/l/assignments/{aid}").json["submissions"] == []
+    sent = send(" github.com/noa/hw/tree/main/src ").json["submission"]
+    assert sent["filename"] == "https://github.com/noa/hw/tree/main/src"
+    assert lecturer.get(f"/api/l/assignments/{aid}").json["submissions"][0]["filename"] == sent["filename"]
+    assert app.extensions["services"].assignments.peers(aid, "someone else") == []  # a link nobody read is nothing to compare with

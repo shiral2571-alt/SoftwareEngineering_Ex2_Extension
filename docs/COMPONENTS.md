@@ -56,7 +56,7 @@ flowchart TB
 | C14 | **Export** | `export.py` | Excel workbook per course | **Composed:** openpyxl |
 | C15 | **Persistence** | `db.py` | SQLite schema and connection | **Composed:** SQLite |
 | C16 | **Homework** | `homework.py` | Assignments (with an optional deadline), student submissions (the latest counts), peer selection (5 most recent, no names), the student review prompt | Ours |
-| C16a | **GitHub link** | `github_link.py` | Checks the link, downloads a public project, folder or file from GitHub only, and turns the code into one text | Ours |
+| C16a | **GitHub link** | `github_link.py` | Reads a public project, folder or file from GitHub as a stream and turns its code into one text for the AI | Ours |
 | C17 | **File reader** | `textfiles.py` | Word (.docx, read directly from its XML), PDF, text and code → plain text | Ours (+ pypdf) |
 | C18 | **App settings** | `app_settings.py` | The public phone address for QR codes: the server's, or each lecturer's own | Ours |
 | C19 | **Accounts** | `accounts.py`, `login.py` | Sign-up, passwords (stored as scrypt hashes), who owns what, deleting a course or an account, limits on guessing | Ours (+ Werkzeug) |

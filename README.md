@@ -122,7 +122,7 @@ app/
   forum.py           ForumService: posts, replies, 👍, delete
   llm.py             LLMClient (interface) · ClaudeClient · GeminiClient · OpenAIClient · OfflineClient · LLMSettings
   ai_tools.py        teaching feedback · student summary
-  github_link.py     homework from a GitHub link
+  github_link.py     reads the code of a GitHub link for the AI review
   homework.py        AssignmentService · student review prompt (feature 5)
   recordings.py      recording → transcript → teaching feedback
   jobs.py            JobRunner: long tasks in the background

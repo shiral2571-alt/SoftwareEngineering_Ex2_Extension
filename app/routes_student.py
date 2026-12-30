@@ -6,6 +6,7 @@ from flask import abort, jsonify, redirect, render_template, request, session
 
 from .github_link import read_link
 from .homework import review_submission
+from .llm import OfflineClient
 from .textfiles import extract_text
 
 DEVICE_COOKIE = "device"
@@ -162,10 +163,16 @@ def register(app, svc):
         return a, in_course(a["course_id"] if a else None)
 
     def run_review(a, student):
-        mine = svc.assignments.submission_text(a["id"], student.student_id)
-        review, engine = review_submission(a["instructions"], mine,
-                                           svc.assignments.peers(a["id"], student.student_id),
-                                           svc.llm(svc.accounts.owner_of("course_id", a["course_id"])))
+        key, llm = (a["id"], student.student_id), svc.llm(svc.accounts.owner_of("course_id", a["course_id"]))
+        link = svc.assignments.unread_link(*key)
+        if link and not isinstance(llm, OfflineClient):  # without an AI key there is no reason to read it
+            try:
+                svc.assignments.save_code(*key, link, read_link(link))
+            except ValueError as e:
+                svc.assignments.save_review(*key, f"Your link was submitted, but the AI could not read it.\n\n{e}", llm.name)
+                return svc.assignments.my_submission(*key)
+        review, engine = review_submission(a["instructions"], svc.assignments.submission_text(*key),
+                                           svc.assignments.peers(*key), llm)
         svc.assignments.save_review(a["id"], student.student_id, review, engine)
         return svc.assignments.my_submission(a["id"], student.student_id)
 
@@ -181,8 +188,10 @@ def register(app, svc):
         if not link and (not f or not f.filename):
             abort(400, "Choose your file, or paste a GitHub link")
         try:
-            name, text = read_link(link) if link else (f.filename, extract_text(f.filename, f.read()))
-            svc.assignments.submit(assignment_id, s.student_id, name, text)
+            if link:
+                svc.assignments.submit_link(assignment_id, s.student_id, link)
+            else:
+                svc.assignments.submit(assignment_id, s.student_id, f.filename, extract_text(f.filename, f.read()))
         except ValueError as e:
             abort(400, str(e))
         return jsonify(ok=True, submission=run_review(a, s))

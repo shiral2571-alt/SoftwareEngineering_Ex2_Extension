@@ -23,7 +23,7 @@ The summary is machine-generated and Zoom's quality is "nothing to write home ab
 | 2 | Comments and suggestions, real time / offline | ✅ | — |
 | 3 | KISS polls | ✅ | — |
 | 4 | ML summary of the class video (Zoom/Meet/Classroom) | ⚠️ Content summary of the transcript | **Mismatch:** the lecturer wants *teaching feedback*, such as speaking pace, filler words, long monologues and audio quality, in a short report |
-| 5 | Deep LLM review of homework + comparison to other students | ✅ Uploaded files and GitHub links | Public repositories only |
+| 5 | Deep LLM review of homework + comparison to other students | ✅ Uploaded files and GitHub links | Public projects only |
 
 ## Requirements and guidelines
 | Requirement | Status | Note |

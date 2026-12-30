@@ -5,6 +5,7 @@ The lecturer uploads an assignment (optionally with a deadline). A student uploa
 review from the AI, which sees the assignment, the student's work, and up to PEER_LIMIT other recent
 submissions — compared only in general terms, never revealing another student's work (D-22).
 """
+import re
 import sqlite3
 import time
 
@@ -12,8 +13,9 @@ from .llm import LLMClient, OfflineClient
 
 PEER_LIMIT = 5            # other submissions the AI sees (D-22: enough to compare, small enough to stay short)
 PEER_CHARS = 6_000        # each peer submission is shortened to this
-SUBMISSION_CHARS = 60_000
+SUBMISSION_CHARS = 150_000  # about 4,000 lines of code
 INSTRUCTIONS_CHARS = 20_000
+GITHUB = "https://github.com/"
 
 
 class AssignmentService:
@@ -92,6 +94,24 @@ class AssignmentService:
             "review = NULL, engine = NULL",
             (assignment_id, student_id, filename, content[:SUBMISSION_CHARS], self.clock()))
 
+    def submit_link(self, assignment_id: int, student_id: str, link: str) -> None:
+        """The link is saved as it is, whatever the size of the project. Reading its code comes later (D-34)."""
+        m = re.fullmatch(r"(?:https?://)?(?:www\.)?github\.com/([\w.-]+/[\w.-]+(?:/\S*)?)", link.strip(), re.IGNORECASE)
+        if not m or len(link) > 500:
+            raise ValueError("Paste a link to a GitHub project, like https://github.com/name/project")
+        self.submit(assignment_id, student_id, GITHUB + m[1], GITHUB + m[1])
+
+    def unread_link(self, assignment_id: int, student_id: str) -> str | None:
+        """The submitted link, if its code was not read yet."""
+        r = self.db.execute("SELECT filename FROM submissions WHERE assignment_id = ? AND student_id = ? "
+                            "AND content = filename AND filename LIKE ?", (assignment_id, student_id, GITHUB + "%")).fetchone()
+        return r["filename"] if r else None
+
+    def save_code(self, assignment_id: int, student_id: str, link: str, code: str) -> None:
+        """Only if the student did not submit something else while the code was being read."""
+        self.db.execute("UPDATE submissions SET content = ? WHERE assignment_id = ? AND student_id = ? AND filename = ?",
+                        (code[:SUBMISSION_CHARS], assignment_id, student_id, link))
+
     def submission_text(self, assignment_id: int, student_id: str) -> str:
         r = self.db.execute("SELECT content FROM submissions WHERE assignment_id = ? AND student_id = ?",
                             (assignment_id, student_id)).fetchone()
@@ -100,7 +120,8 @@ class AssignmentService:
     def peers(self, assignment_id: int, student_id: str, limit: int = PEER_LIMIT) -> list[str]:
         """The most recent other submissions, as text only — no names ever reach the AI."""
         rows = self.db.execute("SELECT content FROM submissions WHERE assignment_id = ? AND student_id != ? "
-                               "ORDER BY submitted_at DESC LIMIT ?", (assignment_id, student_id, limit))
+                               "AND content != filename ORDER BY submitted_at DESC LIMIT ?",  # not a link nobody read
+                               (assignment_id, student_id, limit))
         return [r["content"][:PEER_CHARS] for r in rows]
 
     def save_review(self, assignment_id: int, student_id: str, review: str, engine: str) -> None:

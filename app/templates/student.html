@@ -57,9 +57,9 @@
       <b id="hwStatus"></b>
       <div class="tabs" id="hwKinds" style="margin:10px 0 0">
         <button data-kind="file" aria-pressed="true">📎 File</button><button data-kind="link" aria-pressed="false">🔗 GitHub link</button></div>
-      <div id="hwLinkBox" class="hidden"><label for="hwLink">Link to a public project, folder or file</label>
+      <div id="hwLinkBox" class="hidden"><label for="hwLink">Link to your GitHub project</label>
         <input id="hwLink" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/name/project">
-        <p class="small muted" style="margin:4px 0 0">We copy your code now. If you change it on GitHub, submit again.</p></div>
+        <p class="small muted" style="margin:4px 0 0">Any size. The project must be public, so that your lecturer and the AI can open it.</p></div>
       <div id="hwFileBox"><label for="hwFile">Your work (Word, PDF, text or code)</label>
       <input type="file" id="hwFile" accept=".docx,.pdf,.txt,.md,.py,.java,.js,.ts,.c,.cpp,.cs,.html,.css,.sql,.kt,.go,.rb,.php"></div>
       <button class="primary big" id="hwSubmitBtn" style="margin-top:8px">Submit and get feedback</button>
@@ -208,7 +208,6 @@ function openHomework(id) {
 function showSubmission(s) {
   $("hwStatus").textContent = s ? `✓ Last submitted ${fmtDate(s.submitted_at)} (${s.filename})${s.late ? " — after the deadline" : ""}. Submitting again replaces it.`
                                 : "Not submitted yet.";
-  $("hwSubmitBtn").textContent = s ? "Submit again" : "Submit and get feedback";
   $("hwReviewCard").classList.toggle("hidden", !s?.review);
   $("hwReview").innerHTML = s?.review ? md(s.review) : "";
 }
