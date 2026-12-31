@@ -12,7 +12,7 @@ In Ex2 the tool worked in a demo with a few phones. The project makes it somethi
 | P-2 | 95% of the phones get their check-in answer within 1 second (200 phones, server only) | `tools/load_test.py`: 311 ms | ✅ |
 | P-3 | A database file from any earlier version opens without losing courses, attendance, polls or posts | `tests/test_product.py` | ✅ |
 | P-4 | The original file is kept, and a failed upgrade changes nothing | `tests/test_product.py` | ✅ |
-| P-5 | The tool can run at a fixed public address | Docker image, `wsgi.py`, [DEPLOY.md](DEPLOY.md) | 🔧 Ready, not deployed yet |
+| P-5 | The tool can run at a fixed public address | Docker image, `wsgi.py`, [DEPLOY.md](DEPLOY.md) | ✅ Online since 2026-12-29 |
 | P-6 | On a public address, passwords can't be guessed by trying | Login tests | ✅ |
 | P-7 | A recording becomes a transcript and teaching feedback without copying text | Tests with a fake AI | 🔧 Built, not tried with a real provider |
 | P-8 | A recording is not kept on the server after it is transcribed | `tests/test_product.py` | ✅ |
@@ -21,8 +21,10 @@ In Ex2 the tool worked in a demo with a few phones. The project makes it somethi
 | P-11 | Several lecturers share one server, and none can reach another's data | `tests/test_accounts.py`: every lecturer address is tried by another lecturer | ✅ |
 | P-12 | A new lecturer gets from the home page to a first check-in without help | Walked through in a browser by us. **Not tried yet by a lecturer who doesn't know the tool** | 🔧 |
 | P-13 | A lecturer can delete a course, or the account, with all its data | `tests/test_accounts.py` | ✅ |
+| P-14 | The Excel file downloads whatever a lecture is called | `tests/test_reliability.py` | ✅ |
+| P-15 | On the free cloud host, asking for AI feedback during a check-in does not hold up the class | `tests/test_reliability.py`, with a fake AI. Not tried on the live site | 🔧 |
 
-The decisions and their reasons are D-25 to D-30 in the [SRS](SRS.md).
+The decisions and their reasons are D-25 to D-41 in the [SRS](SRS.md).
 
 ## Milestones
 | # | Milestone | Result | Status |

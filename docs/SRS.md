@@ -144,7 +144,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-4.7 | Tokens are short-lived (≈20 s sound, ≈30 s QR) and valid only for the current lecture. The server rejects unknown, expired or foreign tokens | Must | ✅ |
 | FR-4.8 | **Statuses:** *Present* (checked in during a window), *Late*, *Absent*. **Late is set only by the lecturer, by hand.** The lecturer can change any status manually, also after the lecture is closed | Must | ✅ |
 | FR-4.9 | A phone that already checked in a student in this lecture cannot switch to another name in the same lecture | Must | ✅ |
-| FR-4.10 | **Live attendance sheet:** counter (e.g. 32/40), status per student, time, method, and whether a phone is linked | Must | ✅ |
+| FR-4.10 | **Live attendance sheet:** counter (e.g. 32/40, also in large on the projector during a check-in), a filter by status, status per student, time, method, and whether a phone is linked | Must | ✅ |
 | FR-4.11 | **Offline sheet:** Excel export per lecture, a course overview (students × lectures) and a homework sheet (who submitted what, and when) | Must | ✅ |
 | FR-4.12 | Attendance and participation are **separate**: a student who is Absent or Late, for example watching from home on Zoom, can still answer polls and post in the forum | Must | ✅ |
 | FR-4.13 | Head count from a class photo as a sanity check | Won't | — |
@@ -214,7 +214,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-7.18 | A student submits their work from the phone and gets an **AI review** that sees **the assignment and their work**. It is written in Hebrew: meeting the requirements, strengths, what to improve | Must | ✅ |
 | FR-7.19 | The AI **never reveals** another student's work (no quotes, no descriptions), never invents facts (it marks them "לבדיקה"), and gives no grade. Other submissions reach the AI as text only, without names | Must | ✅ |
 | FR-7.20 | Submitting again **replaces** the earlier submission, and the **date of the latest submission** is shown. Submissions after the deadline are accepted and marked **late** (D-23) | Must | ✅ |
-| FR-7.21 | The lecturer sees every submission: name, file, latest date, late flag, and the review the student got | Must | ✅ |
+| FR-7.21 | The lecturer sees how many submitted, who did not, and every submission: name, file, latest date, late flag, and the review the student got | Must | ✅ |
 | FR-7.22 | Keep every version of a submission (history) | Won't (now) | — |
 | FR-7.23 | ~~The batch tool reads Word/PDF and ignores quotations~~ The file reader (FR-7.17) now serves the assignments flow | Removed | — |
 | FR-7.24 | The lecturer can **edit** a published assignment (title, text, deadline). Submissions and their reviews stay; late or not follows the current deadline | Must | ✅ |
@@ -307,6 +307,8 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-37 | 2026-12-30 | **The assignment file is kept and shown as it is** (before, only its text was kept) | Extracted text lost tables, pictures, formulas and the layout |
 | D-38 | 2026-12-30 | **Submitted files and materials are kept as they are too.** The lecturer opens the student's file. When the server is full, a submission is still accepted, but only its text is kept | The lecturer saw only a file name. A full disk must never make a student miss a deadline |
 | D-39 | 2026-12-30 | **The program checks that feedback is in Hebrew.** An answer that is mostly English is sent back once to be translated | Asking was not enough: with homework in English, a comparison came back in English |
+| D-40 | 2026-12-31 | **On a host that answers one request at a time, AI feedback waits while a check-in is running.** The work is saved at once, and the page asks for the feedback again by itself. A check-in counts as running only while the laptop sends codes, so a forgotten one blocks nothing | In a simulation, a check-in waited 7.5 s for an AI answer of 8 s. A sound code lives 20 s, so a longer answer would make students miss the check-in. An AI answer that started *before* the check-in still holds it up |
+| D-41 | 2026-12-31 | **Guessing ID numbers is limited:** 40 wrong numbers in one class, then a minute's wait. Correct numbers don't count | On a public address anyone who has the class code could try numbers without end. Counting only mistakes lets a full hall join at the same moment |
 | D-24 | 2026-11-23 | The lecturer's batch review tool (upload all files at once, similarity table) was **removed** | The assignments flow (§4.7.4) covers feature 5 for both students and lecturers: every submission and its review is kept, and the lecturer sees them all. Two tools for the same job confused users. A numeric similarity table was not wanted (D-22) |
 | D-16 | 2026-11-17 | Students can **get ready before** the lecturer starts the sound (FR-4.4a), with a 2-minute limit | Real-phone test: the *Check in* button appeared only after the sound had started, so the first broadcast was missed and the flow felt clumsy. Listening early fixes this, and the time limit keeps the privacy promise (NFR-4) |
 

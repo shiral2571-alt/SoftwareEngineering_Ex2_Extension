@@ -40,6 +40,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 | `textfiles` (C17) | Word read by paragraphs (Hebrew); text and code; unsupported and broken files rejected | `test_extract_text_from_word_text_and_code` | FR-7.17 |
 | `github_link` (C16a) | Other sites refused, also after a redirect; a 12 MB project; time running out and a broken connection; what was not read is counted; the link is saved even if it can't be read | `tests/test_github_link.py` | FR-7.25–7.26 |
 | `ExcelExporter` (C14) | Sheet names; drafts excluded; Present and Late in the overview; a valid xlsx download | `test_excel_export`, `test_excel_download` | FR-4.11 |
+| In the middle of a class | Excel with any lecture title and with invisible characters; AI waits for a running check-in, but not for a forgotten one; guessing ID numbers is limited per class; who did not submit | `tests/test_reliability.py` | D-40, D-41, FR-4.11, FR-7.21 |
 | `name_finder` (C6b) | Lists as they really look: a title above the table, last name first, totals, no titles, hidden sheets, four encodings; damaged files explained; only names and ID numbers are kept; demo ID numbers are never valid ones | `tests/test_name_finder.py` | FR-2.2, D-31, D-32 |
 | Editing the list | Swapped numbers, a new name and a new student in one save; a mistake changes nothing; removing a student leaves nothing behind in the course, and nothing changes in other courses | `test_editing_the_list`, `test_a_mistake_in_an_edit_changes_nothing`, `test_removing_a_student` | FR-2.5 |
 | Identifying by ID number | A name is not enough; the number is never sent to a phone; a list without numbers works by name | `test_id_numbers_are_needed_and_never_sent_to_phones`, `test_a_list_without_id_numbers_works_by_name` | FR-2.4, NFR-5 |
@@ -62,7 +63,7 @@ The classes are those in [COMPONENTS.md](COMPONENTS.md) and [DIAGRAMS.md](DIAGRA
 ```bash
 py -m pytest -q
 ```
-The expected result is **168 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
+The expected result is **180 passed** in about 30 seconds (password hashing is slow on purpose). No network, API key or browser is needed.
 
 ## 6. Rules
 - **Every bug found in real life gets a test, where possible.** Example: the Hebrew-output fix added `test_teaching_feedback_names_the_model_and_asks_for_hebrew`.

@@ -27,7 +27,11 @@ cat > "$wsgi" <<PY
 # Written by tools/setup_cloud.sh for the teaching tool
 import os
 import sys
+import time
 
+os.environ["TZ"] = "Asia/Jerusalem"      # the host's clock shows UTC, and the Excel file shows local times
+if hasattr(time, "tzset"):
+    time.tzset()
 os.environ["PUBLIC_URL"] = "https://$domain"
 os.environ["DB_PATH"] = r"$DATA"
 os.environ["MAX_DB_MB"] = "150"            # the free disk is 512 MB, and an update also keeps a copy

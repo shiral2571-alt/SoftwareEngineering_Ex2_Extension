@@ -194,7 +194,7 @@ def test_home_page_for_visitors_and_for_students(app):
     lecturer = sign_up(app)
     assert "Create your first course" in app.test_client().get("/").get_data(as_text=True)
     assert "Go to my courses" in lecturer.get("/").get_data(as_text=True)
-    assert "Class App" in phone(app, "Noa Levi", course_of(lecturer)["join_code"]).get("/").get_data(as_text=True)
+    assert 'id="homeView"' in phone(app, "Noa Levi", course_of(lecturer)["join_code"]).get("/").get_data(as_text=True)
 
 
 # ------------------------------------------------------------------ the first course

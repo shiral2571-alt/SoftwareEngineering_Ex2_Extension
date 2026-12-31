@@ -80,6 +80,15 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
+// Both pages refresh every few seconds. A list is drawn again only if its data changed: `if (!changed(name, data)) return;`
+const drawn = {};
+function changed(name, data) {
+  const now = JSON.stringify(data);
+  if (drawn[name] === now) return false;
+  drawn[name] = now;
+  return true;
+}
+
 // Minimal, safe Markdown for AI reports: escape first, then headings, bold and bullets.
 function md(text) {
   let html = "", inList = false;

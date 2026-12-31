@@ -50,6 +50,11 @@ class Services:
         """The AI that this lecturer chose, paid by their own key."""
         return self.llm_override or self.llm_settings(lecturer_id).client()
 
+    def ai_must_wait(self) -> bool:
+        """A host without threads answers one request at a time, so an AI call would hold up a whole class that is
+        checking in (D-40)."""
+        return not self.jobs.background and self.attendance.is_live()
+
 
 def create_app(db_path: str = "teaching_tool.db", lecturer_pin: str | None = None, llm=None) -> Flask:
     app = Flask(__name__)

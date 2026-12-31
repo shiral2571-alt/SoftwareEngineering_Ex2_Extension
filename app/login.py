@@ -31,6 +31,18 @@ class AttemptLimiter:
             self._attempts[key] = (count + 1, now)
             return True
 
+    def blocked(self, key: str) -> bool:
+        """For places that count only mistakes, with `failed`: many correct tries at the same moment are fine there."""
+        with self._lock:
+            count, last = self._attempts.get(key, (0, 0.0))
+            return count >= self.limit and self.clock() - last < self.wait_s
+
+    def failed(self, key: str) -> None:
+        now = self.clock()
+        with self._lock:
+            count, last = self._attempts.get(key, (0, now))
+            self._attempts[key] = (count + 1 if now - last < self.wait_s else 1, now)
+
     def succeeded(self, key: str) -> None:
         with self._lock:
             self._attempts.pop(key, None)

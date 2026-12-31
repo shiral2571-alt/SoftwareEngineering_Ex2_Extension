@@ -37,6 +37,10 @@ def register(app, svc):
     def body():
         return request.get_json(force=True, silent=True) or {}
 
+    def ai_may_run():
+        if svc.ai_must_wait():
+            abort(409, "A check-in is running, and the AI would hold it up. Try again when it ends")
+
     def uploaded_text():
         f = request.files.get("file")
         return f.read().decode("utf-8", errors="replace") if f else request.form.get("text", "")
@@ -334,6 +338,7 @@ def register(app, svc):
     @lecturer_only
     def feedback(lecture_id):
         lecture_or_404(lecture_id)
+        ai_may_run()
         try:
             out = teaching_feedback(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
@@ -346,6 +351,7 @@ def register(app, svc):
     def recording(lecture_id):
         """Audio or video → transcript → teaching feedback, as a background job (FR-7.8)."""
         lecture_or_404(lecture_id)
+        ai_may_run()
         request.max_content_length = MAX_RECORDING_MB * 1024 * 1024
         llm = svc.llm(my_id())
         f = request.files.get("file")
@@ -375,6 +381,7 @@ def register(app, svc):
     @lecturer_only
     def summary(lecture_id):
         lecture_or_404(lecture_id)
+        ai_may_run()
         try:
             out = student_summary(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
@@ -423,7 +430,10 @@ def register(app, svc):
     @lecturer_only
     def assignment_detail(assignment_id):
         a = svc.assignments.get(assignment_id) or abort(404, "Assignment not found")
-        return jsonify(assignment=a, submissions=svc.assignments.submissions(assignment_id))
+        submissions = svc.assignments.submissions(assignment_id)
+        sent = {s["student_id"] for s in submissions}
+        return jsonify(assignment=a, submissions=submissions,
+                       missing=[s.name for s in svc.roster.students_of(a["course_id"]) if s.student_id not in sent])
 
     @app.get("/api/l/assignments/<int:assignment_id>/submission-file")
     @lecturer_only
@@ -433,6 +443,7 @@ def register(app, svc):
     @app.post("/api/l/assignments/<int:assignment_id>/compare")
     @lecturer_only
     def assignment_compare(assignment_id):
+        ai_may_run()
         a = svc.assignments.get(assignment_id) or abort(404, "Assignment not found")
         try:
             text = svc.assignments.compare(assignment_id, str(body().get("student_id", "")),

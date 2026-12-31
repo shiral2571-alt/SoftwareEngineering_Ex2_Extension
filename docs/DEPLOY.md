@@ -36,7 +36,7 @@ Run **one process** only: login limits and running jobs are kept in memory.
 
 **A lecturer forgot the password:** in the Bash console, run `DB_PATH=~/teaching_tool.db ~/venv/bin/python tool/tools/reset_password.py their@email`, and pass them the new password.
 
-**Limits of the free account:** one request at a time, so don't run AI feedback during a check-in: everyone waits until it ends. Transcribe long recordings on the laptop version. The site must be renewed every month (a button in the Web tab), so check it **shortly before the presentation**. There are 512 MB of disk; the installation takes about 90 MB. Outgoing connections are limited to a list of allowed sites, so press **Settings → Test connection** to see whether the AI provider can be reached.
+**Limits of the free account:** one request at a time. AI feedback therefore waits while a check-in is running (D-40), but at any other time everyone waits until an AI answer ends, so don't ask for feedback just before a check-in. Transcribe long recordings on the laptop version. The site must be renewed every month (a button in the Web tab), so check it **shortly before the presentation**. There are 512 MB of disk; the installation takes about 90 MB. Outgoing connections are limited to a list of allowed sites, so press **Settings → Test connection** to see whether the AI provider can be reached.
 
 ## Option B: any host that runs Docker
 ```bash

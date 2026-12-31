@@ -1,8 +1,10 @@
 """Offline spreadsheet (FR-4.11): one Excel file per course — overview, homework, one sheet per lecture, polls, forum."""
 import datetime as dt
 import io
+import re
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -14,8 +16,15 @@ def _fmt(ts):
     return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M") if ts else ""
 
 
+def _tab_name(title: str) -> str:
+    """Excel refuses some characters in a sheet's name, and "Lecture 2: UML" is a normal title for a lecture."""
+    return re.sub(r"[\\/*?:\[\]]", "-", ILLEGAL_CHARACTERS_RE.sub("", title))[:31].rstrip("'")
+
+
 def _sheet(wb, title, header, rows, status_cols=()):
-    ws = wb.create_sheet(title[:31].replace("/", "-"))
+    ws = wb.create_sheet(_tab_name(title))
+    # invisible control characters (e.g. in a post pasted from another program) can't be stored in an Excel file
+    header, *rows = [[ILLEGAL_CHARACTERS_RE.sub("", v) if isinstance(v, str) else v for v in r] for r in (header, *rows)]
     ws.append(header)
     for c in ws[1]:
         c.font = Font(bold=True)
