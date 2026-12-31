@@ -15,6 +15,7 @@
 
   <!-- 0. No class yet: normally the Join QR brings the class code by itself -->
   <section id="codeCard" class="card hidden">
+    <button class="small-btn" data-back style="margin-bottom:12px">‹ Back</button>
     <h2>Join your class</h2>
     <p class="muted small">Scan the QR on the screen, or type the class code.</p>
     <label for="codeIn">Class code</label>
@@ -25,6 +26,7 @@
 
   <!-- 1. One-time registration: type your ID number, or pick your name if the list has no numbers (SRS D-32) -->
   <section id="registerCard" class="card hidden">
+    <button class="small-btn" data-back style="margin-bottom:12px">‹ Back</button>
     <h2>Who are you?</h2>
     <p id="regCourse" style="margin:0"></p>
     <p class="muted small">Only once. This phone then stays linked to you.</p>
@@ -130,6 +132,11 @@ $("codeBtn").onclick = () => {
 };
 $("codeIn").onkeydown = e => { if (e.key === "Enter") $("codeBtn").click(); };
 $("otherClass").onclick = () => { $("codeIn").value = $("codeMsg").textContent = ""; only("codeCard"); };
+// Back to my lectures. A phone that is in no class yet has none, so it goes to the site's home page.
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => {
+  if (!home.registered) { location.href = "/"; return; }
+  classCode = ""; home.visited = true; only("homeView"); home();
+});
 $("regBtn").onclick = async () => {
   const typed = $(byId ? "idNumber" : "name").value.trim();
   if (!typed) return;
@@ -149,6 +156,7 @@ async function home() {
   const s = await api("/api/me" + (classCode ? "?class=" + classCode : ""));
   if (s.ok === false) return;  // no answer this time; the page asks again
   if (!s.registered) { if ($("registerCard").classList.contains("hidden") && $("codeCard").classList.contains("hidden")) showRegister(); return; }
+  home.registered = true;
   if (classCode) { classCode = ""; history.replaceState(null, "", "/"); }
   $("who").textContent = s.name;
   $("lecView").classList.add("hidden"); $("homeView").classList.remove("hidden");
