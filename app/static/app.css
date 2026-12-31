@@ -29,6 +29,8 @@ th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); 
 th { position:sticky; top:0; background:var(--card); }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
 .tabs button[aria-selected="true"], .tabs button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+.ask { border:1px solid var(--line); border-radius:14px; padding:18px; width:min(440px, 92vw); background:var(--card); color:var(--fg); }
+.ask::backdrop { background:rgba(0,0,0,.55); } .ask-buttons { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
 .mat-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:10px 0; }
 .mat-row:last-child { border-bottom:0; } .mat-row > .md { flex-basis:100%; }
 .mat-main { flex:1 1 200px; min-width:0; color:inherit; } a.mat-main, .mat-main > summary { display:flex; align-items:center; gap:12px; min-height:40px; text-decoration:none; cursor:pointer; }

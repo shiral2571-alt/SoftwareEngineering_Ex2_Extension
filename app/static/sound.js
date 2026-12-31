@@ -80,6 +80,25 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
+// Asks for a line of text in a small window of the page: some browsers block the built-in prompt().
+// Gives null if it was cancelled. `must` = the button works only when exactly this text is typed.
+function askText(question, { value = "", must = null, button = "Save" } = {}) {
+  return new Promise(done => {
+    const box = document.createElement("dialog");
+    box.className = "ask";
+    box.innerHTML = `<form method="dialog"><label for="askInput"><bdi>${esc(question)}</bdi></label>
+      <input id="askInput" dir="auto" autocomplete="off" maxlength="200" value="${esc(value)}">
+      <div class="ask-buttons"><button type="button" class="small-btn">Cancel</button>
+      <button value="ok" class="small-btn primary">${esc(button)}</button></div></form>`;
+    const input = box.querySelector("input"), ok = box.querySelector("[value=ok]");
+    const check = () => { ok.disabled = must === null ? !input.value.trim() : input.value.trim() !== must.trim(); };
+    input.oninput = check; check();
+    box.querySelector("[type=button]").onclick = () => box.close("");
+    box.onclose = () => { box.remove(); done(box.returnValue === "ok" ? input.value.trim() : null); };
+    document.body.append(box); box.showModal(); input.select();
+  });
+}
+
 // Both pages refresh every few seconds. A list is drawn again only if its data changed: `if (!changed(name, data)) return;`
 const drawn = {};
 function changed(name, data) {

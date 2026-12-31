@@ -570,7 +570,7 @@ $("openBtn").onclick = () => transition("open");
 $("closeBtn").onclick = () => transition("close");
 $("reopenBtn").onclick = () => transition("reopen");
 $("renameBtn").onclick = async () => {
-  const t = prompt("Lecture title", L.lecture.title);
+  const t = await askText("Lecture title", { value: L.lecture.title });
   if (t) { await api(`/api/l/lectures/${lectureId}/rename`, { title: t }); refresh(); loadLectures(); }
 };
 
@@ -875,7 +875,7 @@ async function openMaterials() {
   $("matList").querySelectorAll(".mat-row").forEach(row => {
     const id = row.dataset.mid, title = list.find(m => m.id == id).title;
     row.querySelector("[data-show]").onclick = e => send(id, { visible: !!e.currentTarget.dataset.show });
-    row.querySelector("[data-ren]").onclick = () => { const t = prompt("Name", title); if (t?.trim() && t !== title) send(id, { title: t }); };
+    row.querySelector("[data-ren]").onclick = async () => { const t = await askText("Name of this material", { value: title }); if (t?.trim() && t !== title) send(id, { title: t }); };
     row.querySelector("[data-del]").onclick = () => { if (confirm(`Delete “${title}”? Students won't have it any more.`)) send(id + "/delete", {}); };
   });
 }
@@ -1191,7 +1191,8 @@ $("passBtn").onclick = async () => {
 $("delCourseBtn").onclick = async () => {
   if (!courseId) return;
   const name = $("courseSel").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "");
-  if (prompt(`This deletes the course with its attendance, polls, forum and homework. Type its name to confirm: ${name}`)?.trim() !== name.trim()) return;
+  if (await askText(`This deletes the course with its attendance, polls, forum, homework and materials. Type its name to confirm: ${name}`,
+    { must: name, button: "Delete the course" }) === null) return;
   const r = await api(`/api/l/courses/${courseId}/delete`, {});
   if (!r.ok) return alert(r.error);
   stopBroadcast(); lectureId = null; $("settingsModal").classList.add("hidden"); toast("Course deleted"); await loadCourses(); refresh();
