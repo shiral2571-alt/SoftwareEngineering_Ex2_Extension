@@ -154,8 +154,11 @@ def test_feedback_is_saved_as_private_material(app, lecturer):
     vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:20.000\nUm today we learn about interfaces and classes.\n"
     r = lecturer.post(f"/api/l/lectures/{lid}/feedback", data={"text": vtt})
     assert r.json["ok"]
-    assert lecturer.get(f"/api/l/lectures/{lid}").json["materials"][0]["visible_to_students"] == 0
-    assert phone(app, "Noa Levi").get(f"/api/lecture/{lid}").json["materials"] == []
+    assert lecturer.get(f"/api/l/lectures/{lid}").json["reports"][0]["visible_to_students"] == 0
+    report = lecturer.get(f"/api/l/lectures/{lid}").json["reports"][0]["id"]
+    lecturer.post(f"/api/l/materials/{report}", json={"visible": True})  # not even by mistake
+    assert phone(app, "Noa Levi").get("/api/my/materials").json == []
+    assert lecturer.get(f"/api/l/courses/{course_id(lecturer)}/materials").json == []
 
 
 def test_excel_download(lecturer):
@@ -413,23 +416,51 @@ def test_the_lecturer_opens_the_file_a_student_submitted(app, lecturer):
     assert not row()["has_file"] and lecturer.get(url).status_code == 404
 
 
+def add_material(lecturer, name, data=b"%PDF-1.4 x", visible="true"):
+    return lecturer.post(f"/api/l/courses/{course_id(lecturer)}/materials",
+                         data={"file": (io.BytesIO(data), name), "text": "", "visible": visible})
+
+
 def test_material_files_are_shared_as_they_are(app, lecturer):
-    lid = lecturer.post(f"/api/l/courses/{course_id(lecturer)}/lectures", json={"title": "L"}).json["id"]
-    lecturer.post(f"/api/l/lectures/{lid}/state", json={"action": "open"})
-    add = lambda name, data=b"%PDF-1.4 x", visible="true": lecturer.post(
-        f"/api/l/lectures/{lid}/materials", data={"file": (io.BytesIO(data), name), "text": "", "visible": visible})
-    assert add("slides.pdf").json["ok"] and add("private.pdf", visible="false").json["ok"]
-    assert add("page.html").status_code == 400
+    assert add_material(lecturer, "slides.pdf").json["ok"] and add_material(lecturer, "private.pdf", visible="false").json["ok"]
+    assert add_material(lecturer, "page.html").status_code == 400 and add_material(lecturer, "empty.pdf", b"").status_code == 400
     noa = phone(app, "Noa Levi")
-    shared = noa.get(f"/api/lecture/{lid}").json["materials"]
-    assert [m["file_name"] for m in shared] == ["slides.pdf"]
-    url = lambda mid: f"/api/lecture/{lid}/materials/{mid}/file"
+    shared = noa.get("/api/my/materials").json  # without any lecture
+    assert [(m["title"], m["file_name"], m["size"]) for m in shared] == [("slides", "slides.pdf", 10)]
+    url = lambda mid: f"/api/my/materials/{mid}/file"
     assert noa.get(url(shared[0]["id"])).data == b"%PDF-1.4 x"
     assert "inline" in noa.get(url(shared[0]["id"])).headers["Content-Disposition"]
     assert "attachment" in noa.get(url(shared[0]["id"]) + "?download=1").headers["Content-Disposition"]
-    hidden = next(m["id"] for m in lecturer.get(f"/api/l/lectures/{lid}").json["materials"] if m["file_name"] == "private.pdf")
+    everything = lecturer.get(f"/api/l/courses/{course_id(lecturer)}/materials").json
+    hidden = next(m["id"] for m in everything if m["file_name"] == "private.pdf")
     assert noa.get(url(hidden)).status_code == 404 and lecturer.get(f"/api/l/materials/{hidden}/file").status_code == 200
+    assert noa.get(url(999)).status_code == 404
     assert app.test_client().get(url(shared[0]["id"])).status_code in (401, 404)
+
+
+def test_materials_are_sorted_like_a_person_would(app, lecturer):
+    for name in ("הרצאה 10.pdf", "הרצאה 9.pdf", "Lecture 2.pdf", "lecture 11.pdf", "3.pdf"):
+        add_material(lecturer, name)
+    assert [m["title"] for m in phone(app, "Noa Levi").get("/api/my/materials").json] == [
+        "3", "Lecture 2", "lecture 11", "הרצאה 9", "הרצאה 10"]
+
+
+def test_materials_can_be_renamed_hidden_and_deleted(app, lecturer):
+    mid, noa = add_material(lecturer, "a.pdf").json["id"], phone(app, "Noa Levi")
+    assert lecturer.post(f"/api/l/materials/{mid}", json={"title": " "}).status_code == 400
+    assert lecturer.post(f"/api/l/materials/{mid}", json={"title": "Formulas"}).json["ok"]
+    assert noa.get("/api/my/materials").json[0]["title"] == "Formulas"
+    lecturer.post(f"/api/l/materials/{mid}", json={"visible": False})
+    assert noa.get("/api/my/materials").json == [] and noa.get(f"/api/my/materials/{mid}/file").status_code == 404
+    lecturer.post(f"/api/l/materials/{mid}/delete")
+    assert lecturer.get(f"/api/l/courses/{course_id(lecturer)}/materials").json == []
+
+
+def test_a_lecture_summary_appears_in_the_course_materials(app, lecturer):
+    lid = new_open_lecture(lecturer, "UML")
+    lecturer.post(f"/api/l/lectures/{lid}/summary", data={"text": "Today we learn about classes. " * 10, "visible": "true"})
+    assert phone(app, "Noa Levi").get("/api/my/materials").json[0]["title"] == "Summary: UML"
+    assert lecturer.get(f"/api/l/lectures/{lid}").json["reports"][0]["kind"] == "summary"
 
 
 def test_a_full_server_still_accepts_work(app, lecturer, monkeypatch):

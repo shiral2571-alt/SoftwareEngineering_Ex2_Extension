@@ -29,6 +29,14 @@ th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); 
 th { position:sticky; top:0; background:var(--card); }
 .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
 .tabs button[aria-selected="true"], .tabs button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+.mat-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:10px 0; }
+.mat-row:last-child { border-bottom:0; } .mat-row > .md { flex-basis:100%; }
+.mat-main { flex:1 1 200px; min-width:0; color:inherit; } a.mat-main, .mat-main > summary { display:flex; align-items:center; gap:12px; min-height:40px; text-decoration:none; cursor:pointer; }
+a.mat-main:hover bdi { text-decoration:underline; } .mat-main .grow { flex:1; min-width:0; }
+.ftype { flex:none; width:48px; padding:9px 0; border-radius:8px; text-align:center; font-size:.68rem; font-weight:800; background:var(--soft); color:var(--fg); }
+.ftype[data-type="PDF"] { background:#b3392c; color:#fff; } .ftype[data-type^="PPT"] { background:#b4501b; color:#fff; }
+.ftype[data-type="DOCX"] { background:#2b579a; color:#fff; } .ftype[data-type="XLSX"], .ftype[data-type="CSV"] { background:#1d6f42; color:#fff; }
+.drop { border:2px dashed var(--line); border-radius:12px; padding:18px; text-align:center; margin-bottom:12px; } .drop.over { border-color:var(--accent); background:var(--soft); }
 .one-row { flex-wrap:nowrap; } .one-row button { flex:1 1 auto; padding:12px 6px; white-space:nowrap; font-size:.95rem; }
 .chips { margin:8px 0 0; } .chips button { padding:5px 12px; font-size:.85rem; }
 .names { columns:200px; margin:8px 0; padding-inline-start:20px; }

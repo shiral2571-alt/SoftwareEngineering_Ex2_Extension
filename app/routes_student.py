@@ -107,15 +107,21 @@ def register(app, svc):
             status=svc.attendance.status_of(lecture_id, s.student_id),
             checkin=window["channel"] if window else None,
             polls=svc.polls.for_student(lecture_id, s.student_id),
-            forum=svc.forum.of_lecture(lecture_id, viewer_id=s.student_id),
-            materials=[{"id": m["id"], "title": m["title"], "content": m["content"], "file_name": m["file_name"]}
-                       for m in svc.materials.of_lecture(lecture_id, students_only=True)])
+            forum=svc.forum.of_lecture(lecture_id, viewer_id=s.student_id))
 
-    @app.get("/api/lecture/<int:lecture_id>/materials/<int:material_id>/file")
-    def my_material(lecture_id, material_id):
-        visible_lecture(lecture_id)
-        shared = any(m["id"] == material_id for m in svc.materials.of_lecture(lecture_id, students_only=True))
-        return stored_file(svc.materials.file(material_id) if shared else None)
+    @app.get("/api/my/materials")
+    def my_materials():
+        """The shared files and notes of all my courses."""
+        courses = dict.fromkeys(cid for s in svc.devices.students_on(phone()) for cid in svc.roster.courses_of(s.student_id))
+        return jsonify([{"course": svc.courses.get(cid)["name"],
+                         **{k: m[k] for k in ("id", "title", "content", "file_name", "size", "at")}}
+                        for cid in courses for m in svc.materials.of_course(cid, students_only=True)])
+
+    @app.get("/api/my/materials/<int:material_id>/file")
+    def my_material(material_id):
+        m = svc.materials.get(material_id)
+        in_course(m["course_id"] if m else None)
+        return stored_file(svc.materials.file(material_id) if m["visible_to_students"] else None)
 
     def report(token):
         """Check in with a code that was heard or scanned."""

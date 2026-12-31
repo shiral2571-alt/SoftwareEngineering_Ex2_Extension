@@ -75,6 +75,7 @@
   <div class="tabs views" id="views">
     <button data-view="lec" aria-selected="true">🎓 Lectures</button>
     <button data-view="as">📝 Assignments</button>
+    <button data-view="mat">📁 Materials</button>
   </div>
 
   <!-- The first course: one name, one paste -->
@@ -135,6 +136,23 @@
     </div>
   </section>
 
+  <!-- Materials: everything the class gets, for the whole course in one place (D-42) -->
+  <section id="matView" class="card hidden">
+    <div class="drop" id="matDrop">
+      <button class="primary" id="matUpload">⬆ Upload files</button> <button id="matNoteBtn" aria-expanded="false">+ Note</button>
+      <input type="file" id="matFile" class="hidden" multiple accept=".pdf,.pptx,.ppt,.docx,.xlsx,.png,.jpg,.jpeg,.txt,.md,.csv,.vtt,.srt,.py,.java,.js">
+      <p class="muted small" style="margin:8px 0 0">Choose several files together, or drop them here. PDF, PowerPoint, Word, Excel, pictures, text or code, up to 20 MB each.</p>
+      <label class="check" style="justify-content:center"><input type="checkbox" id="matVisible" checked> Students see it right away</label>
+      <p class="small" id="matMsg" role="status" style="margin:6px 0 0;white-space:pre-line"></p>
+    </div>
+    <div id="matNote" class="hidden" style="max-width:640px;margin-bottom:12px">
+      <label for="matTitle">Title</label><input id="matTitle" dir="auto" placeholder="e.g. Links for the project">
+      <label for="matText">Note</label><textarea id="matText" rows="3" dir="auto"></textarea>
+      <button class="primary small-btn" id="matBtn" style="margin-top:8px">Add note</button>
+    </div>
+    <div id="matList"></div>
+  </section>
+
   <div class="layout" id="layout">
     <!-- Lecture list -->
     <aside class="card">
@@ -175,7 +193,6 @@
           <button data-tab="att" aria-selected="true">📋 Attendance</button>
           <button data-tab="polls">📊 Polls</button>
           <button data-tab="forum">💬 Forum</button>
-          <button data-tab="mat">📁 Materials</button>
           <button data-tab="ai">🤖 AI feedback</button>
         </div>
 
@@ -261,7 +278,7 @@
               <div class="toolbar" style="margin-top:8px">
                 <button class="primary" id="feedbackBtn">Get teaching feedback</button>
                 <button id="summaryBtn" title="Could-have: a summary for students">Summary for students</button>
-                <label class="row small" style="color:var(--fg)"><input type="checkbox" id="summaryVisible" style="width:auto"> show summary to students</label>
+                <label class="row small" style="color:var(--fg)"><input type="checkbox" id="summaryVisible" style="width:auto"> share the summary in Materials</label>
               </div>
               <p class="muted small" id="aiEngine"></p>
               <div id="aiOut" class="md"></div>
@@ -273,19 +290,6 @@
           </div>
         </section>
 
-        <!-- Materials: what the class gets -->
-        <section id="tab-mat" class="hidden">
-            <div class="card">
-              <h2>📁 Materials</h2>
-              <label for="matTitle">Title (optional)</label><input id="matTitle" dir="auto">
-              <label for="matFile">File: PDF, PowerPoint, Word, Excel, a picture… Students get it exactly as it is</label>
-              <input type="file" id="matFile" accept=".pdf,.pptx,.ppt,.docx,.xlsx,.png,.jpg,.jpeg,.txt,.md,.csv,.vtt,.srt,.py,.java,.js">
-              <label for="matText">Note (optional)</label><textarea id="matText" rows="2" dir="auto"></textarea>
-              <label class="check"><input type="checkbox" id="matVisible" checked> Students can see it</label>
-              <button class="primary" id="matBtn">Add</button>
-              <div id="matList" style="margin-top:10px"></div>
-            </div>
-        </section>
       </div>
     </section>
   </div>
@@ -364,7 +368,7 @@
 </div>
 
 <script>
-let courseId = null, courseSize = 0, lectureId = null, L = null, broadcastTimer = null, qrTimer = null;
+let currentView = "lec", courseId = null, courseSize = 0, lectureId = null, L = null, broadcastTimer = null, qrTimer = null;
 const STATE_LABEL = { draft: "Draft", open: "Open", closed: "Closed" };
 document.addEventListener("click", () => Sound.unlock(), { capture: true }); // audio needs one user gesture
 
@@ -394,16 +398,16 @@ async function loadCourses(selectId) {
   await loadLectures();
 }
 $("courseSel").onchange = async () => {
-  const inAssignments = !$("asView").classList.contains("hidden");
+  const view = currentView;
   prefs.courseId = +$("courseSel").value; savePrefs(); lectureId = null;
   await loadCourses(prefs.courseId);
-  if (inAssignments) showView("as");
+  if (view !== "lec") showView(view);
 };
 // The first course and every later one use the same form.
 function showCourseForm(on, first) {
   $("courseForm").classList.toggle("hidden", !on);
   $("layout").classList.toggle("hidden", on);
-  $("asView").classList.add("hidden");
+  $("asView").classList.add("hidden"); $("matView").classList.add("hidden"); currentView = "lec";
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === "lec"));
   if (on) $("startCard").classList.add("hidden");
   ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "views"].forEach(id => $(id).classList.toggle("hidden", on));
@@ -573,7 +577,7 @@ $("renameBtn").onclick = async () => {
 // ---------- tabs ----------
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
   $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["att", "polls", "forum", "mat", "ai"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["att", "polls", "forum", "ai"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
 });
 
 // ---------- check-in window: sound or QR, open until the lecturer ends it ----------
@@ -834,34 +838,84 @@ $("lecPostBtn").onclick = async () => {
   toast(L.lecture.state === "draft" ? "Posted. Students see it when you open the lecture" : "Posted to the class"); refresh();
 };
 
-// ---------- materials (for the class) and AI reports (for the lecturer) ----------
-const isAi = m => m.kind === "report" || m.kind === "transcript";
-function renderMaterials() {
+// ---------- AI reports of this lecture (for the lecturer) ----------
+function renderReports() {
   $("aiName").textContent = L.llm;
-  renderDocs("matList", L.materials.filter(m => !isAi(m)), "No materials yet.");
-  renderDocs("reportList", L.materials.filter(isAi), "No reports yet.");
-}
-function renderDocs(list, items, empty) {
-  if (!changed(list, [lectureId, items])) return;
-  const opened = new Set([...$(list).querySelectorAll("details[open]")].map(d => d.dataset.id));
-  $(list).innerHTML = items.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
-      ${m.kind === "report" ? "🤖" : "📄"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it" : "only you"}</span>
+  if (!changed("reports", [lectureId, L.reports])) return;
+  const opened = new Set([...$("reportList").querySelectorAll("details[open]")].map(d => d.dataset.id));
+  $("reportList").innerHTML = L.reports.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
+      ${m.kind === "transcript" ? "📄" : "🤖"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it in Materials" : "only you"}</span>
       <button class="small-btn" data-delmat="${m.id}" style="float:right">🗑</button></summary>
-      ${m.file_name ? fileButtons(`/api/l/materials/${m.id}/file`, m.file_name) : ""}
-      <div class="md small">${m.kind === "report" ? md(m.content) : `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>`}</div></details>`).join("")
-    || `<p class="muted small">${empty}</p>`;
-  $(list).querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
+      <div class="md small">${m.kind === "transcript" ? `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>` : md(m.content)}</div></details>`).join("")
+    || '<p class="muted small">No reports yet.</p>';
+  $("reportList").querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
     e.preventDefault(); if (confirm("Delete?")) { await api(`/api/l/materials/${b.dataset.delmat}/delete`, {}); refresh(); }
   });
 }
+
+// ---------- materials of the course ----------
+async function openMaterials() {
+  const cid = courseId;
+  let list;
+  try { list = await api(`/api/l/courses/${cid}/materials`); } catch { list = null; }
+  if (cid !== courseId) return;  // another course was chosen meanwhile
+  if (!Array.isArray(list)) { $("matList").textContent = "The materials did not load. Try again"; return; }
+  $("matList").innerHTML = list.map(m => `<div class="mat-row" data-mid="${m.id}">${materialMain(m, `/api/l/materials/${m.id}/file`)}
+      <button class="small-btn" data-show="${m.visible_to_students ? "" : "1"}" title="Press to change">${m.visible_to_students ? "👁 Students see it" : "🔒 Only you"}</button>
+      <button class="small-btn" data-ren title="Rename" aria-label="Rename ${esc(m.title)}">✎</button>
+      <button class="small-btn" data-del title="Delete" aria-label="Delete ${esc(m.title)}">🗑</button>
+      ${m.file_name && m.content ? `<div class="md small">${md(m.content)}</div>` : ""}</div>`).join("")
+    || '<p class="muted">Nothing here yet. Upload the slides of the whole course, or add them one lecture at a time.</p>';
+  const send = async (path, body) => {
+    let r;
+    try { r = await api(`/api/l/materials/${path}`, body); } catch { r = {}; }
+    if (!r.ok) toast("⚠ " + (r.error || "Not saved. Try again"));
+    openMaterials();
+  };
+  $("matList").querySelectorAll(".mat-row").forEach(row => {
+    const id = row.dataset.mid, title = list.find(m => m.id == id).title;
+    row.querySelector("[data-show]").onclick = e => send(id, { visible: !!e.currentTarget.dataset.show });
+    row.querySelector("[data-ren]").onclick = () => { const t = prompt("Name", title); if (t?.trim() && t !== title) send(id, { title: t }); };
+    row.querySelector("[data-del]").onclick = () => { if (confirm(`Delete “${title}”? Students won't have it any more.`)) send(id + "/delete", {}); };
+  });
+}
+// One file per request: a long list never becomes one huge upload, and one bad file doesn't stop the others.
+async function uploadMaterials(files) {
+  if (!files.length || $("matUpload").disabled) return;
+  const cid = courseId, visible = $("matVisible").checked, bad = []; let added = 0;
+  $("matUpload").disabled = true; $("matMsg").className = "small muted";
+  for (const [i, f] of files.entries()) {
+    $("matMsg").textContent = `Uploading ${i + 1} of ${files.length}: ${f.name}`;
+    let r;
+    if (f.size > 20 * 1024 * 1024) r = { error: "larger than 20 MB" };
+    else {
+      const fd = new FormData(); fd.append("file", f); fd.append("visible", visible);
+      try { r = await api(`/api/l/courses/${cid}/materials`, fd); } catch { r = { error: "no connection" }; }
+    }
+    if (r.ok) added++; else bad.push(`${f.name}: ${r.error || "not saved"}`);
+  }
+  $("matUpload").disabled = false;
+  $("matMsg").className = "small " + (bad.length ? "bad" : "ok");
+  $("matMsg").textContent = [added ? `${added} ${added === 1 ? "file" : "files"} added.` : "", ...bad].join("\n");
+  if (currentView === "mat") openMaterials();
+}
+$("matUpload").onclick = () => $("matFile").click();
+$("matFile").onchange = () => { const files = [...$("matFile").files]; $("matFile").value = ""; uploadMaterials(files); };
+$("matDrop").ondragover = e => { e.preventDefault(); $("matDrop").classList.add("over"); };
+$("matDrop").ondragleave = () => $("matDrop").classList.remove("over");
+$("matDrop").ondrop = e => { e.preventDefault(); $("matDrop").classList.remove("over"); uploadMaterials([...e.dataTransfer.files]); };
+function showNoteForm(on) {
+  $("matNote").classList.toggle("hidden", !on); $("matNoteBtn").setAttribute("aria-expanded", on);
+  if (on) $("matTitle").focus();
+}
+$("matNoteBtn").onclick = () => showNoteForm($("matNote").classList.contains("hidden"));
 $("matBtn").onclick = async () => {
   const fd = new FormData();
-  if ($("matFile").files[0]) fd.append("file", $("matFile").files[0]);
-  fd.append("text", $("matText").value);
-  fd.append("title", $("matTitle").value); fd.append("visible", $("matVisible").checked);
-  const r = await api(`/api/l/lectures/${lectureId}/materials`, fd);
-  if (!r.ok) return alert(r.error);
-  $("matTitle").value = $("matText").value = ""; $("matFile").value = ""; refresh();
+  fd.append("title", $("matTitle").value); fd.append("text", $("matText").value); fd.append("visible", $("matVisible").checked);
+  let r;
+  try { r = await api(`/api/l/courses/${courseId}/materials`, fd); } catch { r = { error: "No connection. Try again" }; }
+  if (!r.ok) return toast("⚠ " + (r.error || "Not saved. Try again"));
+  $("matTitle").value = $("matText").value = ""; showNoteForm(false); openMaterials();
 };
 const isRecording = f => f && /\.(mp3|m4a|wav|ogg|flac|webm|mp4|mov)$/i.test(f.name);
 // A recording takes minutes, so the server works in the background and the page asks how it is going.
@@ -971,8 +1025,8 @@ async function refresh() {
   $("noLecture").classList.add("hidden"); $("lecView").classList.remove("hidden");
   $("lecState").className = "state " + st; $("lecState").textContent = STATE_LABEL[st];
   $("lecTitle").textContent = lec.title;
-  $("lecInfo").textContent = st === "draft" ? "Draft — students can't see this lecture yet. Prepare polls and materials, then open it."
-    : st === "open" ? `Open since ${fmtTime(lec.opened_at)} · AI: ${L.llm}` : `Closed ${fmtTime(lec.closed_at)} — you can still edit attendance, polls, forum and materials.`;
+  $("lecInfo").textContent = st === "draft" ? "Draft — students can't see this lecture yet. Prepare polls, then open it."
+    : st === "open" ? `Open since ${fmtTime(lec.opened_at)} · AI: ${L.llm}` : `Closed ${fmtTime(lec.closed_at)} — you can still edit attendance, polls and forum.`;
   $("openBtn").classList.toggle("hidden", st !== "draft");
   $("closeBtn").classList.toggle("hidden", st !== "open");
   $("reopenBtn").classList.toggle("hidden", st !== "closed");
@@ -984,16 +1038,18 @@ async function refresh() {
   if (!win) $("checkinStatus").textContent = "Open a check-in window when everyone is seated. It stays open until you end it.";
   else if (win.channel === "qr") $("checkinStatus").textContent = "🔲 QR check-in is open (code changes every 15 s).";
   syncBroadcast(win);
-  renderSheet(); renderPolls(); renderForum(); renderMaterials(); renderStart();
+  renderSheet(); renderPolls(); renderForum(); renderReports(); renderStart();
 }
 // ---------- assignments ----------
 const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 let assignments = [], editing = null, keptFile = null;
 function showView(view) {
-  const as = view === "as";
+  currentView = view;
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
-  $("layout").classList.toggle("hidden", as); $("asView").classList.toggle("hidden", !as);
-  if (as) openAssignments();
+  $("layout").classList.toggle("hidden", view !== "lec"); $("asView").classList.toggle("hidden", view !== "as");
+  $("matView").classList.toggle("hidden", view !== "mat");
+  if (view === "as") openAssignments();
+  if (view === "mat") { $("matMsg").textContent = ""; openMaterials(); }
   renderStart();
 }
 $("views").querySelectorAll("button").forEach(b => b.onclick = () => showView(b.dataset.view));

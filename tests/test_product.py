@@ -12,6 +12,7 @@ from app import db as dbmod
 from app import migrations
 from app.identity import DeviceRegistry
 from app.jobs import JobRunner
+from app.lectures import MaterialService
 from app.llm import ClaudeClient, GeminiClient, LLMClient, LLMError, OfflineClient
 from app.login import LoginGuard
 from app.accounts import AccountService
@@ -138,6 +139,39 @@ def test_submitted_version_file_keeps_everything(tmp_path):
     assert len(list(tmp_path.glob("*.bak"))) == 1
 
 
+def test_materials_move_from_the_lecture_to_its_course(tmp_path, monkeypatch):
+    """Version 8 is what runs on the live site."""
+    path = str(tmp_path / "t.db")
+    with monkeypatch.context() as m:
+        m.setattr(migrations, "SCHEMA_VERSION", 8)
+        m.setattr(dbmod, "SCHEMA_VERSION", 8)
+        db = dbmod.connect(path)
+    for sql in ("INSERT INTO lecturers(id, name, created_at) VALUES (1, 'T', 0)",
+                "INSERT INTO courses VALUES (1, 1, 'One', 'AAA', 0), (2, 1, 'Two', 'BBB', 0)",
+                "INSERT INTO lectures(id, course_id, title, state, created_at) VALUES "
+                "(1, 1, 'UML', 'open', 0), (2, 1, 'Exam', 'draft', 0), (3, 2, 'Other', 'closed', 0)",
+                "INSERT INTO materials(id, lecture_id, kind, title, content, visible_to_students, at, file_name) VALUES "
+                "(1, 1, 'file', 'slides.pdf', '', 1, 5, 'slides.pdf'), (2, 2, 'file', 'Answers', 'secret', 1, 6, NULL), "
+                "(3, 1, 'report', 'Lecture summary', 'short', 1, 7, NULL), "
+                "(4, 1, 'report', 'Teaching feedback (lecturer only)', 'slow down', 0, 8, NULL), "
+                "(5, 3, 'file', 'Theirs', 'x', 1, 9, NULL)",
+                "INSERT INTO material_files VALUES (1, x'0102')"):
+        db.execute(sql)
+    db.close()
+
+    db = dbmod.connect(path)
+    materials = MaterialService(db)
+    assert [m["title"] for m in materials.of_course(1)] == ["Answers", "slides", "Summary: UML"]
+    assert [m["title"] for m in materials.of_course(1, students_only=True)] == ["slides", "Summary: UML"]  # drafts stay hidden
+    assert [m["title"] for m in materials.of_course(2)] == ["Theirs"]
+    assert materials.file(1) == ("slides.pdf", b"\x01\x02")
+    assert [m["title"] for m in materials.ai_texts(1)] == ["Teaching feedback (lecturer only)", "Summary: UML"]
+    assert materials.add(1, "file", "new", "note") == 6
+    materials.delete(1)
+    assert materials.file(1) is None  # the file is deleted together with its line
+    assert len(list(tmp_path.glob("t.v8-*.bak"))) == 1
+
+
 def test_failed_upgrade_changes_nothing(tmp_path, monkeypatch):
     path = tmp_path / "t.db"
     first_version_file(path)
@@ -223,7 +257,7 @@ def test_recording_becomes_a_transcript_and_feedback(tmp_path):
     assert job["state"] == "done" and "משוב" in job["result"]["report"]
     assert (ai.data, ai.media_type) == (b"sound", "audio/mpeg")
     assert not Path(ai.path).exists()  # the recording is not kept
-    saved = app.extensions["services"].materials.of_lecture(lid)
+    saved = app.extensions["services"].materials.ai_texts(lid)
     assert {m["title"] for m in saved} == {"Transcript of class.mp3 (lecturer only)", "Teaching feedback (lecturer only)"}
     assert not any(m["visible_to_students"] for m in saved)
     assert app.test_client().get(f"/api/l/jobs/{r.json['job']}").status_code == 401

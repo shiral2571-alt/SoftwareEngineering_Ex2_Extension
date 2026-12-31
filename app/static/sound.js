@@ -104,6 +104,16 @@ function md(text) {
   return html + (inList ? "</ul>" : "");
 }
 
+// One line of the course materials: the kind of file, its name and its size. A note opens in place.
+function materialMain(m, url) {
+  const type = m.file_name ? m.file_name.split(".").pop().toUpperCase() : "NOTE", opens = /^(PDF|PNG|JPE?G)$/.test(type);
+  const size = m.size ? (m.size >= 1048576 ? (m.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(m.size / 1024)) + " KB") : "";
+  const label = `<span class="ftype" data-type="${esc(type)}">${esc(type)}</span><span class="grow"><bdi>${esc(m.title)}</bdi> <span class="muted small">${size}</span></span>`;
+  return m.file_name ? `<a class="mat-main" href="${esc(url)}" ${opens ? 'target="_blank" rel="noopener"' : ""}>${label}</a>`
+    + (opens ? `<a class="btn small-btn" href="${esc(url)}?download=1" title="Download" aria-label="Download ${esc(m.title)}">⬇</a>` : "")
+    : `<details class="mat-main" data-note="${m.id}"><summary>${label}</summary><div class="md small">${md(m.content)}</div></details>`;
+}
+
 // PDFs and pictures open in a new tab; every file can be downloaded.
 function fileButtons(url, name) {
   const mark = url.includes("?") ? "&" : "?";

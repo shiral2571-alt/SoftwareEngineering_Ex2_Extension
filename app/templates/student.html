@@ -44,6 +44,8 @@
     <div id="lecCards"></div>
     <h2 style="margin-top:16px">📝 Homework</h2>
     <div id="hwCards"></div>
+    <h2 style="margin-top:16px">📁 Materials</h2>
+    <div id="matList"></div>
     <p class="muted small" style="margin-top:20px"><button class="link small" id="otherClass">Join another class</button> · <a href="/lecturer" style="color:inherit">I'm a lecturer</a></p>
   </section>
 
@@ -92,7 +94,6 @@
     <div class="tabs one-row" id="tabs">
       <button data-tab="polls" aria-selected="true">📊 Polls <span id="pollBadge"></span></button>
       <button data-tab="forum">💬 Forum</button>
-      <button data-tab="mat">📁 Materials</button>
     </div>
     <section id="tab-polls"></section>
     <section id="tab-forum" class="hidden">
@@ -103,7 +104,6 @@
       </div>
       <div id="forumList" class="card"></div>
     </section>
-    <section id="tab-mat" class="hidden"><div id="matList" class="card"></div></section>
   </section>
 </main>
 
@@ -145,7 +145,7 @@ $("regBtn").onclick = async () => {
   if (!r.ok) { $("regMsg").textContent = r.error || "Something went wrong"; return; }
   $("idNumber").value = $("name").value = "";
   toast(`Welcome, ${r.name}`);
-  classCode = ""; history.replaceState(null, "", "/");
+  classCode = ""; materialsAt = 0; history.replaceState(null, "", "/");
   only("homeView"); home();
 };
 $("idNumber").onkeydown = e => { if (e.key === "Enter") $("regBtn").click(); };
@@ -167,6 +167,7 @@ async function home() {
     || '<p class="muted card">No lectures yet. When your lecturer opens one, it appears here.</p>';
   $("lecCards").querySelectorAll(".lec-item").forEach(b => b.onclick = () => openLecture(+b.dataset.id));
   renderHomeworkList(await api("/api/my/assignments"));
+  if (Date.now() - materialsAt > 30000) loadMaterials();
   const open = s.lectures.filter(l => l.state === "open");
   if (open.length === 1 && !home.visited) { home.visited = true; openLecture(open[0].id); } // the usual case: straight in
 }
@@ -190,7 +191,6 @@ async function refresh() {
   renderCheckin(L);
   renderPolls(L.polls);
   renderForum(L.forum);
-  renderMaterials(L.materials);
 }
 
 // ---------- homework (feature 5): submit, then read the AI review ----------
@@ -276,19 +276,22 @@ $("hwCompareBtn").onclick = async () => {
 $("hwAgainBtn").onclick = () => hwSend(`/api/my/assignments/${hwId}/review`, {});
 $("hwBackBtn").onclick = () => { hwId = null; clearTimeout(hwRetry); $("hwView").classList.add("hidden"); home.visited = true; home(); };
 
-// ---------- materials ----------
-// The page refreshes every 3 s. Rebuilding the list would close any item the student opened,
-// so rebuild only when the materials changed, and keep open items open.
-let lastMaterials = "";
-function renderMaterials(materials) {
-  const key = JSON.stringify(materials);
-  if (key === lastMaterials) return;
-  lastMaterials = key;
-  const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.id));
-  $("matList").innerHTML = materials.length ? materials.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}>
-      <summary>📄 <bdi dir="ltr">${esc(m.title)}</bdi></summary>${m.file_name ? fileButtons(`/api/lecture/${lectureId}/materials/${m.id}/file`, m.file_name) : ""}
-      <div class="md small">${md(m.content)}</div></details>`).join("")
-    : '<p class="muted">Nothing shared yet.</p>';
+// ---------- materials of my courses ----------
+// They change rarely, so the home screen asks for them every 30 s and not every 3 s like the rest.
+let materialsAt = 0;
+async function loadMaterials() {
+  materialsAt = Date.now();
+  let list;
+  try { list = await api("/api/my/materials"); } catch { list = null; }
+  if (!Array.isArray(list)) { materialsAt = 0; return; }
+  if (!changed("materials", list)) return;
+  const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.note));
+  const courses = [...new Set(list.map(m => m.course))];
+  $("matList").innerHTML = courses.map(c => `<div class="card">${courses.length > 1 ? `<b><bdi>${esc(c)}</bdi></b>` : ""}
+      ${list.filter(m => m.course === c).map(m => `<div class="mat-row">${materialMain(m, `/api/my/materials/${m.id}/file`)}
+        ${m.file_name && m.content ? `<div class="md small">${md(m.content)}</div>` : ""}</div>`).join("")}</div>`).join("")
+    || '<p class="muted small">Nothing shared yet.</p>';
+  $("matList").querySelectorAll("details").forEach(d => { d.open = opened.has(d.dataset.note); });
 }
 
 // ---------- check-in: "get ready" early, so the first sound is never missed (SRS FR-4.4, D-16) ----------
@@ -425,7 +428,7 @@ $("postBtn").onclick = async () => {
 // ---------- tabs ----------
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
   $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["polls", "forum", "mat"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["polls", "forum"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
 });
 
 const q = new URLSearchParams(location.search).get("qr");

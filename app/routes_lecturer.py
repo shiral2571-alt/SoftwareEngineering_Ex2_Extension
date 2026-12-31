@@ -160,7 +160,7 @@ def register(app, svc):
             r["id_number"] = s.id_number  # for the search; the page shows only the last digits (D-32)
         return jsonify(lecture=lec, checkin=svc.attendance.open_window_of(lecture_id), rows=rows,
                        polls=svc.polls.of_lecture(lecture_id), forum=svc.forum.of_lecture(lecture_id),
-                       materials=svc.materials.of_lecture(lecture_id), llm=svc.llm(my_id()).name)
+                       reports=svc.materials.ai_texts(lecture_id), llm=svc.llm(my_id()).name)
 
     @app.post("/api/l/lectures/<int:lecture_id>/state")
     @lecturer_only
@@ -307,18 +307,36 @@ def register(app, svc):
         return jsonify(ok=True)
 
     # ------------------------------------------------------------------ materials & AI
-    @app.post("/api/l/lectures/<int:lecture_id>/materials")
+    @app.get("/api/l/courses/<int:course_id>/materials")
     @lecturer_only
-    def material_add(lecture_id):
-        lecture_or_404(lecture_id)
+    def materials_list(course_id):
+        return jsonify(svc.materials.of_course(course_id))
+
+    @app.post("/api/l/courses/<int:course_id>/materials")
+    @lecturer_only
+    def material_add(course_id):
+        """One file or one note. The page sends several files one after the other."""
         f = request.files.get("file")
         file = (f.filename, f.read()) if f and f.filename else None
         note = request.form.get("text", "").strip()
         if not note and not (file and file[1]):
-            abort(400, "Choose a file or write a note")
-        title = request.form.get("title") or (file[0] if file else "Note")
+            abort(400, "The file is empty" if file else "Choose a file or write a note")
+        title = request.form.get("title", "").strip() or (Path(file[0]).stem if file else "Note")
         try:
-            svc.materials.add(lecture_id, "file", title, note, request.form.get("visible") == "true", file)
+            mid = svc.materials.add(course_id, "file", title, note, request.form.get("visible") == "true", file)
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True, id=mid)
+
+    @app.post("/api/l/materials/<int:material_id>")
+    @lecturer_only
+    def material_update(material_id):
+        d = body()
+        try:
+            if "title" in d:
+                svc.materials.rename(material_id, str(d["title"] or ""))
+            if "visible" in d:
+                svc.materials.show_to_students(material_id, bool(d["visible"]))
         except ValueError as e:
             abort(400, str(e))
         return jsonify(ok=True)
@@ -337,20 +355,20 @@ def register(app, svc):
     @app.post("/api/l/lectures/<int:lecture_id>/feedback")
     @lecturer_only
     def feedback(lecture_id):
-        lecture_or_404(lecture_id)
+        course_id = lecture_or_404(lecture_id)["course_id"]
         ai_may_run()
         try:
             out = teaching_feedback(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
             abort(400, str(e))
-        svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
+        svc.materials.add(course_id, "report", "Teaching feedback (lecturer only)", out["report"], lecture_id=lecture_id)
         return jsonify(ok=True, **out)
 
     @app.post("/api/l/lectures/<int:lecture_id>/recording")
     @lecturer_only
     def recording(lecture_id):
         """Audio or video → transcript → teaching feedback, as a background job (FR-7.8)."""
-        lecture_or_404(lecture_id)
+        course_id = lecture_or_404(lecture_id)["course_id"]
         ai_may_run()
         request.max_content_length = MAX_RECORDING_MB * 1024 * 1024
         llm = svc.llm(my_id())
@@ -366,9 +384,9 @@ def register(app, svc):
 
         def task(progress):
             out = transcribe_and_review(path, kind, llm, progress)
-            svc.materials.add(lecture_id, "transcript", f"Transcript of {title} (lecturer only)", out.pop("transcript"),
-                              visible=False)
-            svc.materials.add(lecture_id, "report", "Teaching feedback (lecturer only)", out["report"], visible=False)
+            svc.materials.add(course_id, "transcript", f"Transcript of {title} (lecturer only)", out.pop("transcript"),
+                              lecture_id=lecture_id)
+            svc.materials.add(course_id, "report", "Teaching feedback (lecturer only)", out["report"], lecture_id=lecture_id)
             return out
         return jsonify(ok=True, job=svc.jobs.start(task, owner=my_id()))
 
@@ -380,14 +398,14 @@ def register(app, svc):
     @app.post("/api/l/lectures/<int:lecture_id>/summary")
     @lecturer_only
     def summary(lecture_id):
-        lecture_or_404(lecture_id)
+        lec = lecture_or_404(lecture_id)
         ai_may_run()
         try:
             out = student_summary(uploaded_text(), svc.llm(my_id()))
         except ValueError as e:
             abort(400, str(e))
-        svc.materials.add(lecture_id, "report", "Lecture summary", out["report"],
-                          visible=request.form.get("visible") == "true")
+        svc.materials.add(lec["course_id"], "summary", f"Summary: {lec['title']}", out["report"],
+                          visible=request.form.get("visible") == "true", lecture_id=lecture_id)
         return jsonify(ok=True, **out)
 
     # ------------------------------------------------------------------ assignments (feature 5, FR-7.16–7.21)

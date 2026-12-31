@@ -4,7 +4,7 @@ For Shira, and for the Claude that works with her. It lists every problem we fou
 
 - **Started from:** `main` at `8e94d5a` (2026-12-30).
 - **Goal:** make the existing features excellent. No new features.
-- **Not touched:** `main`, the live site and its database. There are no database changes, so no upgrade is needed.
+- **Not touched:** `main`, the live site and its database. The database goes from version 8 to **9** (item 13). The app does it by itself at the first start and keeps a full copy next to the file (`teaching_tool.v8-….bak`).
 
 ## After merging
 1. In the PythonAnywhere Bash console, run both parts. The script also sets the clock (item 5), so `git pull` alone is not enough:
@@ -14,10 +14,11 @@ For Shira, and for the Claude that works with her. It lists every problem we fou
 2. On the live site, check what could not be checked locally:
    - a check-in by sound and one by QR, with several real phones;
    - the Excel file: it downloads, and its times are right;
-   - one AI feedback with a real key.
+   - one AI feedback with a real key;
+   - Materials: the files that were in the lectures are now in the course's list.
 
 ## What was changed
-Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`.
+Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in the commit "Materials belong to the course".
 
 ### Bugs
 | # | The problem | What was changed | Where |
@@ -38,18 +39,22 @@ Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`.
 | 10 | Student page: "Not checked in" in a lecture that is already closed; the tabs broke into two lines; the title was "Class App"; if feedback was cut off there was no button to ask for it; a lost connection left the submit button disabled | "Absent" in closed lectures; tabs in one line; the product's name; a "Get feedback" button; the button is enabled again and a message is shown | `student.html`, `app.css` |
 | 11 | "Forgot your password? Ask whoever runs this server" sounded like a demo; `PROJECT.md` said the site is not deployed | New wording (there is still no self-service reset); documents updated | `lecturer.html`, `docs/` |
 | 12 | A student who pressed "Join another class" had **no way back**, and the next screen ("Who are you?") had the same problem | A "‹ Back" button on both: to my lectures, or to the home page if this phone is in no class yet | `student.html` |
+| 13 | **Materials were inside each lecture**, so a student had to open every lecture to find a file, and a syllabus had no place. Files were uploaded one at a time | A **Materials** tab for the whole course, next to Lectures and Assignments; on the student's home screen, a list like in Moodle. Several files at once or by dragging; sorted by name, "Lecture 9" before "Lecture 10"; rename, hide and delete. The Materials tab inside a lecture is gone. AI reports stay in the lecture's AI tab, and a summary for students goes to the course's Materials (D-42) | `app/migrations.py` (`_from_8`), `MaterialService`, both route files, both pages, `sound.js` (`materialMain`) |
 
 ## How it was tested
-- All 180 automated tests pass; 12 are new, in `tests/test_reliability.py` (items 1, 4, 6 and 9). GitHub's tests passed for `8a954a6`.
+- All 184 automated tests pass; 16 are new: 12 in `tests/test_reliability.py` (items 1, 4, 6 and 9) and 4 for item 13. GitHub's tests passed for `8a954a6`.
 - A simulated class of 40 phones: all marked present, no failed requests.
-- In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12) has no automated tests.
+- In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12, and the screens of 13) has no automated tests.
 - **Not tested:** real phones, a real AI key, and the live site after signing in.
 
 ## Known limits that stay
 - On the free host, an AI answer still holds up everyone when **no** check-in is running, and also when it started just before one. Don't ask for feedback right before a check-in.
+- All uploaded files share 150 MB on the free host (`MAX_DB_MB`). That is enough for slides, not for videos.
 - Resetting a password is still done by whoever runs the server (`tools/reset_password.py`).
 
 ## Notes for Claude
 - Most of the changes are in `app/templates/lecturer.html` and `app/templates/student.html`. If `main` changed there too, read items 2, 3 and 7 before resolving a conflict.
 - Both pages refresh every few seconds. A new list should start with `if (!changed(name, data)) return;`, so a refresh doesn't disturb whoever is using it.
-- The decisions are D-40 and D-41 in the [SRS](SRS.md).
+- **Don't make another database version 9.** If you have a schema change that is not pushed yet, it must become version 10, as a new step after `_from_8`.
+- Addresses that changed: `/api/l/lectures/<id>/materials` → `/api/l/courses/<id>/materials`, and for students `/api/my/materials`. The lecture's answer has `reports` instead of `materials`.
+- The decisions are D-40 to D-42 in the [SRS](SRS.md).

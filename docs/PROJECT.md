@@ -24,7 +24,7 @@ In Ex2 the tool worked in a demo with a few phones. The project makes it somethi
 | P-14 | The Excel file downloads whatever a lecture is called | `tests/test_reliability.py` | ✅ |
 | P-15 | On the free cloud host, asking for AI feedback during a check-in does not hold up the class | `tests/test_reliability.py`, with a fake AI. Not tried on the live site | 🔧 |
 
-The decisions and their reasons are D-25 to D-41 in the [SRS](SRS.md).
+The decisions and their reasons are D-25 to D-42 in the [SRS](SRS.md).
 
 ## Milestones
 | # | Milestone | Result | Status |
