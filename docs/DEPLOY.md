@@ -30,7 +30,7 @@ Run **one process** only: login limits and running jobs are kept in memory.
    It installs the packages, writes the settings and checks that the app starts.
 4. **Web:** turn on **Force HTTPS** (phones need it for the microphone) and press **Reload**.
 
-**Update to the newest version:** `git -C tool pull && bash tool/tools/setup_cloud.sh`. Accounts and courses are kept in `~/teaching_tool.db`, outside the code.
+**Update to the newest version:** `git -C tool pull && bash tool/tools/setup_cloud.sh`. Accounts and courses are kept in `~/teaching_tool.db`, outside the code. Run both parts: the script also writes the server's settings. If the database changes, a full copy is kept next to it (`teaching_tool.v….bak`). What to expect on the screen, and how to go back, is in the [review log](REVIEW_LOG.md).
 
 **Anyone who opens the address can create a lecturer account**, and sees only their own courses. The data, including AI keys that lecturers save, is in one file that whoever runs the server can read.
 

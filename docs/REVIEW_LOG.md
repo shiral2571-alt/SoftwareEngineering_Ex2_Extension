@@ -6,19 +6,46 @@ For Shira, and for the Claude that works with her. It lists every problem we fou
 - **Goal:** make the existing features excellent. No new features.
 - **Not touched:** `main`, the live site and its database. The database goes from version 8 to **9** (item 13). The app does it by itself at the first start and keeps a full copy next to the file (`teaching_tool.v8-….bak`).
 
-## After merging
-1. In the PythonAnywhere Bash console, run both parts. The script also sets the clock (item 5), so `git pull` alone is not enough:
-   ```bash
-   git -C tool pull && bash tool/tools/setup_cloud.sh
-   ```
-2. On the live site, check what could not be checked locally:
-   - a check-in by sound and one by QR, with several real phones;
-   - the Excel file: it downloads, and its times are right;
-   - one AI feedback with a real key;
-   - Materials: the files that were in the lectures are now in the course's list.
+## What to do: from this branch to the live site
+Do it when no lecture is running, and before Saturday evening, so there is time to fix things before the presentation on Sunday, 2027-01-03.
+
+**1. On Shira's computer: merge.** `main` has not moved since this branch started (checked 2026-12-31), so there should be no conflicts. If you have changes that are not on GitHub yet, commit them first and read "Notes for Claude" below, mainly about the database version.
+```bash
+git checkout main
+git pull
+git merge origin/polish-before-presentation
+python -m pytest -q
+git push
+```
+The tests should end with `184 passed` (more, if you added tests). Push only if they pass.
+
+**2. On the server: update.** PythonAnywhere → Consoles → Bash:
+```bash
+git -C ~/tool pull && bash ~/tool/tools/setup_cloud.sh
+```
+- Both parts are needed. The script also sets the clock, and without it the Excel times stay 2 hours early (item 5).
+- During step 3/3 one new line should appear: `Upgrading ... from schema 8 to 9; the original is kept as ...teaching_tool.v8-<date>.bak`. **Write down that file name**: it is the backup of all the data.
+- It should end with `Done. Your address: ...`. Then press **Reload** in the Web tab.
+- If it stops with an error, don't delete anything. Give the full text to Claude.
+
+**3. On the live site: check.** Refresh pages that were already open.
+- Materials: the files that were in the lectures are now in the course's list. Files from a draft lecture are hidden until you press "Only you".
+- A new Excel file shows the right time, also for Raz's check-in from 2026-12-31.
+- A check-in by sound and one by QR, with two or three phones together.
+- One AI feedback with a real key, if it will be shown in the presentation.
+
+**4. Only if something went wrong: go back.** Everything saved after the update is lost. In the same Bash console, with the file name from step 2:
+```bash
+git -C ~/tool checkout 8e94d5a
+cp ~/teaching_tool.v8-<date>.bak ~/teaching_tool.db
+bash ~/tool/tools/setup_cloud.sh
+```
+Then press **Reload**. The old version can't open the new database, so the `cp` line is required. To return to the new version later: `git -C ~/tool checkout main`, and then step 2 again.
+
+Steps 2 and 4 were rehearsed on 2026-12-31 on a copy of the project in a temporary folder on Raz's computer, not on PythonAnywhere: install `main`, update, go back, update again. The data was kept each time.
 
 ## What was changed
-Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in `d2d66cc`, item 14 in the commit "Rename in a window of the page".
+Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in `d2d66cc`, item 14 in `6c98ff6`.
 
 ### Bugs
 | # | The problem | What was changed | Where |
@@ -46,7 +73,7 @@ Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in `d2d66cc`
 - All 184 automated tests pass; 16 are new: 12 in `tests/test_reliability.py` (items 1, 4, 6 and 9) and 4 for item 13. GitHub's tests passed for `8a954a6`.
 - A simulated class of 40 phones: all marked present, no failed requests.
 - In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12, 14, and the screens of 13) has no automated tests.
-- On the live site, still on the `main` version, Raz checked in with one real phone, once by sound and once by QR: both worked, and it was registered, and the time on the page was right (2026-12-31). The page shows times by the clock of whoever looks at it, so it does not show the problem in the Excel file (item 5). The time zone setting was tested on Linux with a UTC clock: right in winter and in summer.
+- On the live site, still on the `main` version, Raz checked in with one real phone, once by sound and once by QR: both worked, and the time on the page was right (2026-12-31). The page shows times by the clock of whoever looks at it, so it does not show the problem in the Excel file (item 5). The time zone setting was tested on Linux with a UTC clock: right in winter and in summer.
 - **Not tested:** several real phones together, a real AI key, and this branch on the live site.
 
 ## Known limits that stay
