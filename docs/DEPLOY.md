@@ -30,13 +30,13 @@ Run **one process** only: login limits and running jobs are kept in memory.
    It installs the packages, writes the settings and checks that the app starts.
 4. **Web:** turn on **Force HTTPS** (phones need it for the microphone) and press **Reload**.
 
-**Update to the newest version:** `git -C tool pull && bash tool/tools/setup_cloud.sh`. Accounts and courses are kept in `~/teaching_tool.db`, outside the code.
+**Update to the newest version:** `git -C tool pull && bash tool/tools/setup_cloud.sh`. Accounts and courses are kept in `~/teaching_tool.db`, outside the code. Run both parts: the script also writes the server's settings. If the database changes, a full copy is kept next to it (`teaching_tool.v….bak`). What to expect on the screen, and how to go back, is in the [review log](REVIEW_LOG.md).
 
 **Anyone who opens the address can create a lecturer account**, and sees only their own courses. The data, including AI keys that lecturers save, is in one file that whoever runs the server can read.
 
 **A lecturer forgot the password:** in the Bash console, run `DB_PATH=~/teaching_tool.db ~/venv/bin/python tool/tools/reset_password.py their@email`, and pass them the new password.
 
-**Limits of the free account:** one request at a time, so don't run AI feedback during a check-in: everyone waits until it ends. Transcribe long recordings on the laptop version. The site must be renewed every month (a button in the Web tab), so check it **shortly before the presentation**. There are 512 MB of disk; the installation takes about 90 MB. Outgoing connections are limited to a list of allowed sites, so press **Settings → Test connection** to see whether the AI provider can be reached.
+**Limits of the free account:** one request at a time. AI feedback therefore waits while a check-in is running (D-40), but at any other time everyone waits until an AI answer ends, so don't ask for feedback just before a check-in. Transcribe long recordings on the laptop version. The site must be renewed every month (a button in the Web tab), so check it **shortly before the presentation**. There are 512 MB of disk; the installation takes about 90 MB. Outgoing connections are limited to a list of allowed sites, so press **Settings → Test connection** to see whether the AI provider can be reached.
 
 ## Option B: any host that runs Docker
 ```bash

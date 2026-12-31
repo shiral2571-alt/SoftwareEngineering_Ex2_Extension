@@ -11,16 +11,20 @@ a new file is made from it and then goes through the same later steps as an old 
 | 4 | Indexes |
 | 5 | Lecturer accounts: every course and student belongs to a lecturer; a class code per course |
 | 6 | ID numbers of students (optional); forum posts by the lecturer |
+| 7 | Comparing homework with the class |
+| 8 | Uploaded files are kept as they are |
+| 9 | Materials belong to the course; a lecture is needed only for AI reports |
 
 Versions 1-3 did not store a number, so they are recognised by their tables.
 """
 import json
 import re
 import sqlite3
+from pathlib import Path
 
 from .roster import key_for_name, new_join_code, student_key
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS courses (
@@ -345,7 +349,35 @@ def _from_7(conn: sqlite3.Connection) -> None:
     )""")
 
 
-STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6, 7: _from_7}
+
+def _from_8(conn: sqlite3.Connection) -> None:
+    """Materials move from the lecture to its course (D-42). What was hidden in a draft lecture stays hidden."""
+    conn.execute("""CREATE TABLE new_materials (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id  INTEGER NOT NULL REFERENCES courses(id),
+        lecture_id INTEGER REFERENCES lectures(id),   -- AI texts are about one lecture; files belong to the whole course
+        kind       TEXT NOT NULL,                     -- file (or a note) | summary | report | transcript
+        title      TEXT NOT NULL,
+        content    TEXT NOT NULL,
+        visible_to_students INTEGER NOT NULL DEFAULT 0,
+        at         REAL NOT NULL,
+        file_name  TEXT                               -- NULL = only text
+    )""")
+    is_summary = "m.kind = 'report' AND m.title = 'Lecture summary'"
+    conn.execute(f"""INSERT INTO new_materials
+        SELECT m.id, l.course_id, m.lecture_id, CASE WHEN {is_summary} THEN 'summary' ELSE m.kind END,
+               CASE WHEN {is_summary} THEN 'Summary: ' || l.title ELSE m.title END, m.content,
+               CASE WHEN l.state = 'draft' THEN 0 ELSE m.visible_to_students END, m.at, m.file_name
+        FROM materials m JOIN lectures l ON l.id = m.lecture_id""")
+    for m in conn.execute("SELECT id, title FROM new_materials WHERE title = file_name").fetchall():
+        conn.execute("UPDATE new_materials SET title = ? WHERE id = ?", (Path(m["title"]).stem, m["id"]))  # without ".pdf"
+    conn.execute("DROP TABLE materials")
+    conn.execute("ALTER TABLE new_materials RENAME TO materials")
+    conn.execute("CREATE INDEX idx_materials_course ON materials(course_id)")
+    conn.execute("CREATE INDEX idx_materials_lecture ON materials(lecture_id)")
+
+
+STEPS = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6, 7: _from_7, 8: _from_8}
 
 
 def upgrade(conn: sqlite3.Connection) -> None:

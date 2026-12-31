@@ -107,6 +107,7 @@ py -m pytest -q
 - `tests/test_accounts.py`: two lecturers on one server never see or change each other's data; sign-up, passwords, deleting.
 - `tests/test_name_finder.py`: student lists as lecturers really have them.
 - `tests/test_product.py` covers the course project: many phones at once, database upgrades, login limits and recordings.
+- `tests/test_reliability.py`: what could go wrong in the middle of a class, such as AI feedback during a check-in.
 - `py tools/load_test.py` simulates whole classes of phones ([results](docs/LOAD_TEST.md)).
 - `py tools/live_class.py` (or double-click `start_live_class.cmd`) shows the same class checking in to the Ex2 version and to this version, side by side. Both are real servers; the old one is taken from the git history.
 

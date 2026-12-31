@@ -31,7 +31,7 @@ def fill(app, lecturer):
     q = {"text": "?", "kind": "choice", "options": ["a", "b"]}
     pid = lecturer.post(f"/api/l/lectures/{lid}/polls", json={"title": "P", "questions": [q]}).json["id"]
     lecturer.post(f"/api/l/polls/{pid}", json={"action": "launch"})
-    lecturer.post(f"/api/l/lectures/{lid}/materials", data={"title": "M", "text": "note", "visible": "true"})
+    lecturer.post(f"/api/l/courses/{course['id']}/materials", data={"title": "M", "text": "note", "visible": "true"})
     aid = lecturer.post(f"/api/l/courses/{course['id']}/assignments", data={"title": "A", "text": "task"}).json["id"]
     noa = phone(app, "Noa Levi", course["join_code"])
     noa.post(f"/api/lecture/{lid}/post", json={"text": "hello"})
@@ -46,7 +46,7 @@ def fill(app, lecturer):
     state = lecturer.get(f"/api/l/lectures/{lid}").json
     job = app.extensions["services"].jobs.start(lambda progress: "secret", course["lecturer_id"])
     return {"course_id": course["id"], "lecture_id": lid, "poll_id": pid, "post_id": post, "assignment_id": aid,
-            "reply_id": state["forum"][0]["replies"][0]["id"], "material_id": state["materials"][0]["id"],
+            "reply_id": state["forum"][0]["replies"][0]["id"], "material_id": lecturer.get(f"/api/l/courses/{course['id']}/materials").json[0]["id"],
             "job_id": job}, noa
 
 
@@ -194,7 +194,7 @@ def test_home_page_for_visitors_and_for_students(app):
     lecturer = sign_up(app)
     assert "Create your first course" in app.test_client().get("/").get_data(as_text=True)
     assert "Go to my courses" in lecturer.get("/").get_data(as_text=True)
-    assert "Class App" in phone(app, "Noa Levi", course_of(lecturer)["join_code"]).get("/").get_data(as_text=True)
+    assert 'id="homeView"' in phone(app, "Noa Levi", course_of(lecturer)["join_code"]).get("/").get_data(as_text=True)
 
 
 # ------------------------------------------------------------------ the first course

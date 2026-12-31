@@ -45,7 +45,7 @@ flowchart LR
 ## UC-2 Prepare a lecture
 **Story:** *As a lecturer, I want to prepare the lecture before class, so that I can run it with one click.*
 1. The lecturer creates a lecture. It starts as a **Draft**, which students cannot see.
-2. The lecturer adds polls and materials.
+2. The lecturer adds polls. Slides go to the course's Materials.
 3. In class, the lecturer presses **Open lecture**. Students now see it.
 4. At the end, the lecturer presses **Close lecture**. Everything stays editable.
 
@@ -123,7 +123,7 @@ flowchart LR
 1. The lecturer uploads or pastes the recording's transcript, for example from Zoom.
 2. The system measures words, filler words and question marks. With a .vtt file it also measures pace and pauses.
 3. The team's prompt, with the transcript, goes to the selected **AI provider**. The report comes back **in Hebrew**: student questions, examples and clarity, professional mistakes, 3 points to keep, 3 points to improve, and **the lecturer's commitments to students as tasks**.
-4. The report is saved in the lecture's materials as *lecturer only*, and names the model that wrote it.
+4. The report is saved with the lecture as *lecturer only*, and names the model that wrote it.
 
 **Alternatives:** no key or no internet → only the measured statistics are shown (E10). A poor transcript → the model is instructed to say so rather than guess.
 **Covers:** FR-7.5–7.7, FR-7.6a, FR-7.6b, FR-7.12

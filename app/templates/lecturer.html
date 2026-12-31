@@ -38,7 +38,7 @@
     $("authBtn").textContent = isNew ? "Create account" : "Sign in";
     $("authSwitch").textContent = isNew ? "I already have an account" : "Create an account";
     $("authNote").textContent = isNew ? "Your email is only your sign-in name. We don't send mail or check the address, so keep your password somewhere safe."
-      : "Forgot your password? Ask whoever runs this server for a new one.";
+      : "Forgot your password? Contact the site administrator, who can set a new one for you.";
     ["nameField", "passHint", "pinField"].forEach(id => $(id)?.classList.toggle("hidden", !isNew));
     $("aPass").autocomplete = isNew ? "new-password" : "current-password";
     $("authMsg").textContent = "";
@@ -75,6 +75,7 @@
   <div class="tabs views" id="views">
     <button data-view="lec" aria-selected="true">🎓 Lectures</button>
     <button data-view="as">📝 Assignments</button>
+    <button data-view="mat">📁 Materials</button>
   </div>
 
   <!-- The first course: one name, one paste -->
@@ -135,6 +136,23 @@
     </div>
   </section>
 
+  <!-- Materials: everything the class gets, for the whole course in one place (D-42) -->
+  <section id="matView" class="card hidden">
+    <div class="drop" id="matDrop">
+      <button class="primary" id="matUpload">⬆ Upload files</button> <button id="matNoteBtn" aria-expanded="false">+ Note</button>
+      <input type="file" id="matFile" class="hidden" multiple accept=".pdf,.pptx,.ppt,.docx,.xlsx,.png,.jpg,.jpeg,.txt,.md,.csv,.vtt,.srt,.py,.java,.js">
+      <p class="muted small" style="margin:8px 0 0">Choose several files together, or drop them here. PDF, PowerPoint, Word, Excel, pictures, text or code, up to 20 MB each.</p>
+      <label class="check" style="justify-content:center"><input type="checkbox" id="matVisible" checked> Students see it right away</label>
+      <p class="small" id="matMsg" role="status" style="margin:6px 0 0;white-space:pre-line"></p>
+    </div>
+    <div id="matNote" class="hidden" style="max-width:640px;margin-bottom:12px">
+      <label for="matTitle">Title</label><input id="matTitle" dir="auto" placeholder="e.g. Links for the project">
+      <label for="matText">Note</label><textarea id="matText" rows="3" dir="auto"></textarea>
+      <button class="primary small-btn" id="matBtn" style="margin-top:8px">Add note</button>
+    </div>
+    <div id="matList"></div>
+  </section>
+
   <div class="layout" id="layout">
     <!-- Lecture list -->
     <aside class="card">
@@ -175,7 +193,6 @@
           <button data-tab="att" aria-selected="true">📋 Attendance</button>
           <button data-tab="polls">📊 Polls</button>
           <button data-tab="forum">💬 Forum</button>
-          <button data-tab="mat">📁 Materials</button>
           <button data-tab="ai">🤖 AI feedback</button>
         </div>
 
@@ -187,6 +204,7 @@
               <button class="primary" id="startSoundBtn">🔊 Start check-in (sound)</button>
               <button id="startQrBtn">🔲 Start check-in (QR)</button>
               <button id="stopBtn" class="hidden">■ End check-in</button>
+              <button id="bigBtn" class="hidden">🖥 Show on the big screen</button>
             </div>
             <p class="muted small" id="checkinStatus" style="margin:6px 0 0"></p>
           </div>
@@ -194,8 +212,11 @@
             <div class="row">
               <div class="grow"><span class="stat" id="presentCount">0</span> <span class="muted">/ <span id="rosterCount">0</span> present</span>
                 <span class="muted small" id="lateCount"></span></div>
-              <input id="filter" placeholder="Filter by name or ID" style="max-width:220px">
+              <input id="filter" placeholder="Search by name or ID" aria-label="Search by name or ID" style="max-width:220px">
             </div>
+            <div class="tabs chips" id="statusFilter" role="group" aria-label="Show only">
+              <button data-status="all" aria-pressed="true"></button><button data-status="present" aria-pressed="false"></button>
+              <button data-status="late" aria-pressed="false"></button><button data-status="absent" aria-pressed="false"></button></div>
             <div style="overflow:auto;max-height:60vh;margin-top:8px">
               <table>
                 <thead><tr><th>Name</th><th id="idHead">ID</th><th>Phone</th><th>Status</th><th>Time</th><th>Method</th><th></th></tr></thead>
@@ -257,7 +278,7 @@
               <div class="toolbar" style="margin-top:8px">
                 <button class="primary" id="feedbackBtn">Get teaching feedback</button>
                 <button id="summaryBtn" title="Could-have: a summary for students">Summary for students</button>
-                <label class="row small" style="color:var(--fg)"><input type="checkbox" id="summaryVisible" style="width:auto"> show summary to students</label>
+                <label class="row small" style="color:var(--fg)"><input type="checkbox" id="summaryVisible" style="width:auto"> share the summary in Materials</label>
               </div>
               <p class="muted small" id="aiEngine"></p>
               <div id="aiOut" class="md"></div>
@@ -269,19 +290,6 @@
           </div>
         </section>
 
-        <!-- Materials: what the class gets -->
-        <section id="tab-mat" class="hidden">
-            <div class="card">
-              <h2>📁 Materials</h2>
-              <label for="matTitle">Title (optional)</label><input id="matTitle" dir="auto">
-              <label for="matFile">File: PDF, PowerPoint, Word, Excel, a picture… Students get it exactly as it is</label>
-              <input type="file" id="matFile" accept=".pdf,.pptx,.ppt,.docx,.xlsx,.png,.jpg,.jpeg,.txt,.md,.csv,.vtt,.srt,.py,.java,.js">
-              <label for="matText">Note (optional)</label><textarea id="matText" rows="2" dir="auto"></textarea>
-              <label class="check"><input type="checkbox" id="matVisible" checked> Students can see it</label>
-              <button class="primary" id="matBtn">Add</button>
-              <div id="matList" style="margin-top:10px"></div>
-            </div>
-        </section>
       </div>
     </section>
   </div>
@@ -352,13 +360,15 @@
 
 <div id="overlay" class="overlay hidden">
   <b id="ovTitle" style="font-size:clamp(18px,3vw,36px)"></b>
+  <div id="ovCount" class="ov-count hidden" role="status"><b id="ovPresent">0</b><span> / <span id="ovTotal">0</span> checked in</span></div>
+  <p id="ovSteps" class="ov-steps hidden"></p>
   <div id="ovQr"></div>
   <div class="url" id="ovUrl"></div>
   <div class="toolbar"><button id="ovHide">Hide</button><button id="ovEnd" class="hidden">■ End check-in</button></div>
 </div>
 
 <script>
-let courseId = null, lectureId = null, L = null, broadcastTimer = null, qrTimer = null;
+let currentView = "lec", courseId = null, courseSize = 0, lectureId = null, L = null, broadcastTimer = null, qrTimer = null;
 const STATE_LABEL = { draft: "Draft", open: "Open", closed: "Closed" };
 document.addEventListener("click", () => Sound.unlock(), { capture: true }); // audio needs one user gesture
 
@@ -382,22 +392,22 @@ async function loadCourses(selectId) {
   if (cs.length && !cs.some(c => c.id == courseId)) courseId = cs[0].id;
   $("courseSel").value = courseId;
   const c = cs.find(c => c.id == courseId);
-  joinCode = c.join_code;
+  joinCode = c.join_code; courseSize = c.students;
   $("rosterInfo").textContent = c ? `(${c.students} students)` : "";
   $("exportBtn").href = `/api/l/courses/${courseId}/export.xlsx`;
   await loadLectures();
 }
 $("courseSel").onchange = async () => {
-  const inAssignments = !$("asView").classList.contains("hidden");
+  const view = currentView;
   prefs.courseId = +$("courseSel").value; savePrefs(); lectureId = null;
   await loadCourses(prefs.courseId);
-  if (inAssignments) showView("as");
+  if (view !== "lec") showView(view);
 };
 // The first course and every later one use the same form.
 function showCourseForm(on, first) {
   $("courseForm").classList.toggle("hidden", !on);
   $("layout").classList.toggle("hidden", on);
-  $("asView").classList.add("hidden");
+  $("asView").classList.add("hidden"); $("matView").classList.add("hidden"); currentView = "lec";
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === "lec"));
   if (on) $("startCard").classList.add("hidden");
   ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "views"].forEach(id => $(id).classList.toggle("hidden", on));
@@ -543,7 +553,7 @@ $("newLecBtn").onclick = async () => {
   $("newLecTitle").value = ""; lectureId = r.id; await loadLectures(); selectLecture(r.id);
 };
 function selectLecture(id) {
-  lectureId = id;
+  lectureId = id; statusFilter = "all";
   $("lecList").querySelectorAll(".lec-item").forEach(b => b.setAttribute("aria-current", b.dataset.id == id));
   $("aiOut").innerHTML = ""; $("aiEngine").textContent = "";
   refresh();
@@ -560,14 +570,14 @@ $("openBtn").onclick = () => transition("open");
 $("closeBtn").onclick = () => transition("close");
 $("reopenBtn").onclick = () => transition("reopen");
 $("renameBtn").onclick = async () => {
-  const t = prompt("Lecture title", L.lecture.title);
+  const t = await askText("Lecture title", { value: L.lecture.title });
   if (t) { await api(`/api/l/lectures/${lectureId}/rename`, { title: t }); refresh(); loadLectures(); }
 };
 
 // ---------- tabs ----------
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
   $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["att", "polls", "forum", "mat", "ai"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["att", "polls", "forum", "ai"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
 });
 
 // ---------- check-in window: sound or QR, open until the lecturer ends it ----------
@@ -587,30 +597,56 @@ $("stopBtn").onclick = stopCheckin;
 $("ovEnd").onclick = stopCheckin;
 
 async function playToken() {
-  const r = await api(`/api/l/lectures/${lectureId}/token`, {});
-  if (!r.token) return;
+  let r;
+  try { r = await api(`/api/l/lectures/${lectureId}/token`, {}); } catch { r = {}; }
+  if (!r.token) { $("checkinStatus").textContent = "⚠ No answer from the server. Trying again in a few seconds"; return; }
   try {
     const secs = Sound.broadcast(r.token, $("protocol").value, Math.max(1, Math.min(100, +$("volume").value || 50)));
     $("checkinStatus").textContent = `🔊 Broadcasting… last code ${r.token} at ${new Date().toLocaleTimeString()} (${secs.toFixed(1)} s). Ask students to tap “Check in”.`;
-  } catch (e) { $("checkinStatus").textContent = "⚠ " + e.message; }
+    if (ovMode === "sound") $("ovTitle").textContent = "🔊 Check-in is open";
+  } catch (e) {
+    $("checkinStatus").textContent = "⚠ " + e.message;
+    if (ovMode === "sound") $("ovTitle").textContent = "⚠ No sound: " + e.message;
+  }
 }
 async function showRotatingQr() {
-  const r = await api(`/api/l/lectures/${lectureId}/token`, {});
-  if (r.token) showQr("Scan to check in", `${phoneBase()}/j/${r.token}`, true);
+  let r;
+  try { r = await api(`/api/l/lectures/${lectureId}/token`, {}); } catch { return; }
+  // a new code every 15 s must not bring back a screen that the lecturer closed, or replace the Join QR
+  if (r.token && !ovHidden && ovMode !== "join" && syncBroadcast.current === "qr") showQr("Scan to check in", `${phoneBase()}/j/${r.token}`, true);
 }
+// What the class sees on the projector while the sound plays.
+function showSoundScreen() {
+  const site = phoneBase().replace(/^https?:\/\//, "");
+  $("ovTitle").textContent = "🔊 Check-in is open";
+  $("ovSteps").textContent = "Open the class page on your phone and tap “Check in now”";
+  $("ovQr").innerHTML = "";
+  $("ovUrl").textContent = `First time? ${site ? `Open ${site} and type` : "Type"} the class code ${joinCode}`;
+  openOverlay("sound");
+}
+let ovMode = null, ovHidden = false;
+function openOverlay(mode) {
+  ovMode = mode; ovHidden = false;
+  const checkin = mode !== "join";
+  $("ovCount").classList.toggle("hidden", !checkin); $("ovEnd").classList.toggle("hidden", !checkin);
+  $("ovSteps").classList.toggle("hidden", mode !== "sound"); $("overlay").classList.toggle("with-qr", mode === "qr");
+  $("overlay").classList.remove("hidden");
+}
+function hideOverlay() { ovMode = null; ovHidden = true; $("overlay").classList.add("hidden"); }
 function syncBroadcast(win) {
   // Keep the laptop loop in line with the server's window state (also after a page reload).
   const want = win ? win.channel : null;
   if (want === syncBroadcast.current) return;
   stopBroadcast();
   syncBroadcast.current = want;
-  if (want === "sound") { playToken(); broadcastTimer = setInterval(playToken, 10000); }
+  ovMode = null; ovHidden = false;
+  if (want === "sound") { showSoundScreen(); playToken(); broadcastTimer = setInterval(playToken, 10000); }
   if (want === "qr") { showRotatingQr(); qrTimer = setInterval(showRotatingQr, 15000); }
 }
 function stopBroadcast() {
   clearInterval(broadcastTimer); clearInterval(qrTimer); broadcastTimer = qrTimer = null;
   syncBroadcast.current = null;
-  $("overlay").classList.add("hidden");
+  hideOverlay();
 }
 
 // ---------- QR overlays ----------
@@ -633,40 +669,62 @@ function showQr(title, url, checkin) {
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
   $("ovTitle").textContent = title; $("ovUrl").textContent = url;
   $("ovQr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
-  $("ovEnd").classList.toggle("hidden", !checkin);
-  $("overlay").classList.remove("hidden");
+  openOverlay(checkin ? "qr" : "join");
 }
 $("joinQrBtn").onclick = () => { if (!localWarning()) showQr(`Scan to join, or type the class code: ${joinCode}`, `${phoneBase()}/c/${joinCode}`, false); };
-$("ovHide").onclick = () => $("overlay").classList.add("hidden");
+$("ovHide").onclick = hideOverlay;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("overlay").classList.contains("hidden")) hideOverlay(); });
+$("bigBtn").onclick = () => { ovMode = null; ovHidden = false; syncBroadcast.current === "qr" ? showRotatingQr() : showSoundScreen(); };
 
 // ---------- attendance sheet ----------
+let statusFilter = "all", choosingUntil = 0;
+const HOLD_MS = 10000;  // how long an open status menu keeps the table still
 function renderSheet() {
   const rows = L.rows, f = $("filter").value.trim().toLowerCase();
-  $("presentCount").textContent = rows.filter(r => r.status === "present").length;
-  const late = rows.filter(r => r.status === "late").length;
-  $("lateCount").textContent = late ? `· ${late} late` : "";
-  $("rosterCount").textContent = rows.length;
+  const count = { all: rows.length, present: 0, late: 0, absent: 0 };
+  rows.forEach(r => count[r.status]++);
+  $("presentCount").textContent = $("ovPresent").textContent = count.present;
+  $("lateCount").textContent = count.late ? `· ${count.late} late` : "";
+  $("rosterCount").textContent = $("ovTotal").textContent = rows.length;
+  $("statusFilter").querySelectorAll("button").forEach(b => {
+    const s = b.dataset.status;
+    b.textContent = `${s[0].toUpperCase() + s.slice(1)} ${count[s]}`; b.setAttribute("aria-pressed", s === statusFilter);
+  });
+  // The page refreshes every 2.5 s. Rebuilding the table would close a status menu that the lecturer has just opened.
+  const key = JSON.stringify([lectureId, f, statusFilter, rows]);
+  if (key === renderSheet.last) return;
+  if (Date.now() < choosingUntil && document.activeElement?.matches("#sheetBody select")) return;
+  renderSheet.last = key;
   const ids = rows.some(r => r.id_number), digits = f.replace(/[\s-]/g, "");
   // any part of the name or of the number; the number is shown by its last digits only, because this screen is projected
   $("idHead").classList.toggle("hidden", !ids);
-  $("sheetBody").innerHTML = rows.filter(r => !f || r.name.toLowerCase().includes(f) || (/^\d+$/.test(digits) && r.id_number.includes(digits))).map(r => `<tr>
+  $("sheetBody").innerHTML = rows.filter(r => (statusFilter === "all" || r.status === statusFilter) && (!f || r.name.toLowerCase().includes(f) || (/^\d+$/.test(digits) && r.id_number.includes(digits)))).map(r => `<tr>
       <td>${esc(r.name)}</td>${ids ? `<td class="muted small">${r.id_number ? "•••••" + esc(r.id_number.slice(-4)) : "missing"}</td>` : ""}
       <td title="${r.registered ? "A phone is linked to this student" : "No phone linked yet"}">${r.registered ? "📱" : '<span class="muted">—</span>'}</td>
       <td><select class="status" data-sid="${esc(r.student_id)}">
         ${["present", "late", "absent"].map(s => `<option value="${s}" ${r.status === s ? "selected" : ""}>${s[0].toUpperCase() + s.slice(1)}</option>`).join("")}
       </select></td>
       <td>${fmtTime(r.at)}</td><td>${esc(r.method)}</td>
-      <td>${r.registered ? `<button class="small-btn" data-reset="${esc(r.student_id)}" title="Someone else registered as this student, or a new phone">reset phone</button>` : ""}</td></tr>`).join("");
+      <td>${r.registered ? `<button class="small-btn" data-reset="${esc(r.student_id)}" title="Someone else registered as this student, or a new phone">reset phone</button>` : ""}</td></tr>`).join("")
+    || '<tr><td colspan="7" class="muted">Nobody here.</td></tr>';
   $("sheetBody").querySelectorAll("select.status").forEach(s => {
     const color = { present: "var(--ok)", late: "var(--warn)", absent: "var(--bad)" }[s.value];
     s.style.color = color; s.style.fontWeight = 600;
-    s.onchange = async () => { await api(`/api/l/lectures/${lectureId}/status`, { student_id: s.dataset.sid, status: s.value }); refresh(); };
+    s.onfocus = s.onpointerdown = s.onkeydown = () => { choosingUntil = Date.now() + HOLD_MS; };
+    s.onchange = async () => {
+      choosingUntil = 0;
+      let r;
+      try { r = await api(`/api/l/lectures/${lectureId}/status`, { student_id: s.dataset.sid, status: s.value }); } catch { r = {}; }
+      if (!r.ok) toast("⚠ " + (r.error || "Not saved. Try again"));
+      renderSheet.last = null; refresh();  // show what the server has, also when saving failed
+    };
   });
   $("sheetBody").querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
     if (confirm("Disconnect this student's phone? They will register again on their own phone.")) { await api("/api/l/devices/reset", { student_id: b.dataset.reset }); refresh(); }
   });
 }
 $("filter").oninput = renderSheet;
+$("statusFilter").querySelectorAll("button").forEach(b => b.onclick = () => { statusFilter = b.dataset.status; choosingUntil = 0; renderSheet(); });
 
 // ---------- poll builder ----------
 let qDraft = [];
@@ -720,6 +778,7 @@ qDraft = [newQuestion()]; renderBuilder();
 
 function renderPolls() {
   const ps = L.polls;
+  if (!changed("polls", [lectureId, ps])) return;
   $("pollList").innerHTML = ps.length ? ps.map(p => `<div class="qbox">
     <div class="toolbar"><b>${esc(p.title)}</b> <span class="state ${p.state === "live" ? "open" : p.state === "closed" ? "closed" : "draft"}">${p.state}</span>
       <span style="flex:1"></span>
@@ -745,6 +804,7 @@ function renderPolls() {
 // ---------- forum ----------
 function renderForum() {
   const ps = L.forum;
+  if (!changed("forum", [lectureId, ps])) return;  // so a half-written reply is not touched
   const typed = {};  // keep half-written replies across the 2.5 s refresh
   $("forumList").querySelectorAll("[data-replyin]").forEach(i => { if (i.value) typed[i.dataset.replyin] = i.value; });
   $("forumList").innerHTML = ps.length ? ps.map(p => `<div class="post">
@@ -758,7 +818,9 @@ function renderForum() {
   $("forumList").querySelectorAll("[data-reply]").forEach(b => b.onclick = async () => {
     const inp = $("forumList").querySelector(`[data-replyin="${b.dataset.reply}"]`);
     if (!inp.value.trim()) return;
-    await api(`/api/l/posts/${b.dataset.reply}/reply`, { text: inp.value }); refresh();
+    const r = await api(`/api/l/posts/${b.dataset.reply}/reply`, { text: inp.value });
+    if (!r.ok) return toast("⚠ " + (r.error || "Not sent. Try again"));
+    inp.value = ""; refresh();
   });
   $("forumList").querySelectorAll("[data-delpost]").forEach(b => b.onclick = async () => {
     if (confirm("Delete this post?")) { await api(`/api/l/posts/${b.dataset.delpost}/delete`, {}); refresh(); }
@@ -776,33 +838,84 @@ $("lecPostBtn").onclick = async () => {
   toast(L.lecture.state === "draft" ? "Posted. Students see it when you open the lecture" : "Posted to the class"); refresh();
 };
 
-// ---------- materials (for the class) and AI reports (for the lecturer) ----------
-const isAi = m => m.kind === "report" || m.kind === "transcript";
-function renderMaterials() {
+// ---------- AI reports of this lecture (for the lecturer) ----------
+function renderReports() {
   $("aiName").textContent = L.llm;
-  renderDocs("matList", L.materials.filter(m => !isAi(m)), "No materials yet.");
-  renderDocs("reportList", L.materials.filter(isAi), "No reports yet.");
-}
-function renderDocs(list, items, empty) {
-  const opened = new Set([...$(list).querySelectorAll("details[open]")].map(d => d.dataset.id));
-  $(list).innerHTML = items.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
-      ${m.kind === "report" ? "🤖" : "📄"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it" : "only you"}</span>
+  if (!changed("reports", [lectureId, L.reports])) return;
+  const opened = new Set([...$("reportList").querySelectorAll("details[open]")].map(d => d.dataset.id));
+  $("reportList").innerHTML = L.reports.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}><summary>
+      ${m.kind === "transcript" ? "📄" : "🤖"} ${esc(m.title)} <span class="muted small">${fmtTime(m.at)} · ${m.visible_to_students ? "students see it in Materials" : "only you"}</span>
       <button class="small-btn" data-delmat="${m.id}" style="float:right">🗑</button></summary>
-      ${m.file_name ? fileButtons(`/api/l/materials/${m.id}/file`, m.file_name) : ""}
-      <div class="md small">${m.kind === "report" ? md(m.content) : `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>`}</div></details>`).join("")
-    || `<p class="muted small">${empty}</p>`;
-  $(list).querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
+      <div class="md small">${m.kind === "transcript" ? `<pre style="white-space:pre-wrap">${esc(m.content.slice(0, 5000))}</pre>` : md(m.content)}</div></details>`).join("")
+    || '<p class="muted small">No reports yet.</p>';
+  $("reportList").querySelectorAll("[data-delmat]").forEach(b => b.onclick = async e => {
     e.preventDefault(); if (confirm("Delete?")) { await api(`/api/l/materials/${b.dataset.delmat}/delete`, {}); refresh(); }
   });
 }
+
+// ---------- materials of the course ----------
+async function openMaterials() {
+  const cid = courseId;
+  let list;
+  try { list = await api(`/api/l/courses/${cid}/materials`); } catch { list = null; }
+  if (cid !== courseId) return;  // another course was chosen meanwhile
+  if (!Array.isArray(list)) { $("matList").textContent = "The materials did not load. Try again"; return; }
+  $("matList").innerHTML = list.map(m => `<div class="mat-row" data-mid="${m.id}">${materialMain(m, `/api/l/materials/${m.id}/file`)}
+      <button class="small-btn" data-show="${m.visible_to_students ? "" : "1"}" title="Press to change">${m.visible_to_students ? "👁 Students see it" : "🔒 Only you"}</button>
+      <button class="small-btn" data-ren title="Rename" aria-label="Rename ${esc(m.title)}">✎</button>
+      <button class="small-btn" data-del title="Delete" aria-label="Delete ${esc(m.title)}">🗑</button>
+      ${m.file_name && m.content ? `<div class="md small">${md(m.content)}</div>` : ""}</div>`).join("")
+    || '<p class="muted">Nothing here yet. Upload the slides of the whole course, or add them one lecture at a time.</p>';
+  const send = async (path, body) => {
+    let r;
+    try { r = await api(`/api/l/materials/${path}`, body); } catch { r = {}; }
+    if (!r.ok) toast("⚠ " + (r.error || "Not saved. Try again"));
+    openMaterials();
+  };
+  $("matList").querySelectorAll(".mat-row").forEach(row => {
+    const id = row.dataset.mid, title = list.find(m => m.id == id).title;
+    row.querySelector("[data-show]").onclick = e => send(id, { visible: !!e.currentTarget.dataset.show });
+    row.querySelector("[data-ren]").onclick = async () => { const t = await askText("Name of this material", { value: title }); if (t?.trim() && t !== title) send(id, { title: t }); };
+    row.querySelector("[data-del]").onclick = () => { if (confirm(`Delete “${title}”? Students won't have it any more.`)) send(id + "/delete", {}); };
+  });
+}
+// One file per request: a long list never becomes one huge upload, and one bad file doesn't stop the others.
+async function uploadMaterials(files) {
+  if (!files.length || $("matUpload").disabled) return;
+  const cid = courseId, visible = $("matVisible").checked, bad = []; let added = 0;
+  $("matUpload").disabled = true; $("matMsg").className = "small muted";
+  for (const [i, f] of files.entries()) {
+    $("matMsg").textContent = `Uploading ${i + 1} of ${files.length}: ${f.name}`;
+    let r;
+    if (f.size > 20 * 1024 * 1024) r = { error: "larger than 20 MB" };
+    else {
+      const fd = new FormData(); fd.append("file", f); fd.append("visible", visible);
+      try { r = await api(`/api/l/courses/${cid}/materials`, fd); } catch { r = { error: "no connection" }; }
+    }
+    if (r.ok) added++; else bad.push(`${f.name}: ${r.error || "not saved"}`);
+  }
+  $("matUpload").disabled = false;
+  $("matMsg").className = "small " + (bad.length ? "bad" : "ok");
+  $("matMsg").textContent = [added ? `${added} ${added === 1 ? "file" : "files"} added.` : "", ...bad].join("\n");
+  if (currentView === "mat") openMaterials();
+}
+$("matUpload").onclick = () => $("matFile").click();
+$("matFile").onchange = () => { const files = [...$("matFile").files]; $("matFile").value = ""; uploadMaterials(files); };
+$("matDrop").ondragover = e => { e.preventDefault(); $("matDrop").classList.add("over"); };
+$("matDrop").ondragleave = () => $("matDrop").classList.remove("over");
+$("matDrop").ondrop = e => { e.preventDefault(); $("matDrop").classList.remove("over"); uploadMaterials([...e.dataTransfer.files]); };
+function showNoteForm(on) {
+  $("matNote").classList.toggle("hidden", !on); $("matNoteBtn").setAttribute("aria-expanded", on);
+  if (on) $("matTitle").focus();
+}
+$("matNoteBtn").onclick = () => showNoteForm($("matNote").classList.contains("hidden"));
 $("matBtn").onclick = async () => {
   const fd = new FormData();
-  if ($("matFile").files[0]) fd.append("file", $("matFile").files[0]);
-  fd.append("text", $("matText").value);
-  fd.append("title", $("matTitle").value); fd.append("visible", $("matVisible").checked);
-  const r = await api(`/api/l/lectures/${lectureId}/materials`, fd);
-  if (!r.ok) return alert(r.error);
-  $("matTitle").value = $("matText").value = ""; $("matFile").value = ""; refresh();
+  fd.append("title", $("matTitle").value); fd.append("text", $("matText").value); fd.append("visible", $("matVisible").checked);
+  let r;
+  try { r = await api(`/api/l/courses/${courseId}/materials`, fd); } catch { r = { error: "No connection. Try again" }; }
+  if (!r.ok) return toast("⚠ " + (r.error || "Not saved. Try again"));
+  $("matTitle").value = $("matText").value = ""; showNoteForm(false); openMaterials();
 };
 const isRecording = f => f && /\.(mp3|m4a|wav|ogg|flac|webm|mp4|mov)$/i.test(f.name);
 // A recording takes minutes, so the server works in the background and the page asks how it is going.
@@ -912,8 +1025,8 @@ async function refresh() {
   $("noLecture").classList.add("hidden"); $("lecView").classList.remove("hidden");
   $("lecState").className = "state " + st; $("lecState").textContent = STATE_LABEL[st];
   $("lecTitle").textContent = lec.title;
-  $("lecInfo").textContent = st === "draft" ? "Draft — students can't see this lecture yet. Prepare polls and materials, then open it."
-    : st === "open" ? `Open since ${fmtTime(lec.opened_at)} · AI: ${L.llm}` : `Closed ${fmtTime(lec.closed_at)} — you can still edit attendance, polls, forum and materials.`;
+  $("lecInfo").textContent = st === "draft" ? "Draft — students can't see this lecture yet. Prepare polls, then open it."
+    : st === "open" ? `Open since ${fmtTime(lec.opened_at)} · AI: ${L.llm}` : `Closed ${fmtTime(lec.closed_at)} — you can still edit attendance, polls and forum.`;
   $("openBtn").classList.toggle("hidden", st !== "draft");
   $("closeBtn").classList.toggle("hidden", st !== "open");
   $("reopenBtn").classList.toggle("hidden", st !== "closed");
@@ -921,20 +1034,22 @@ async function refresh() {
   $("checkinCard").classList.toggle("hidden", st !== "open");
   $("startSoundBtn").classList.toggle("hidden", !!win);
   $("startQrBtn").classList.toggle("hidden", !!win);
-  $("stopBtn").classList.toggle("hidden", !win);
+  $("stopBtn").classList.toggle("hidden", !win); $("bigBtn").classList.toggle("hidden", !win);
   if (!win) $("checkinStatus").textContent = "Open a check-in window when everyone is seated. It stays open until you end it.";
   else if (win.channel === "qr") $("checkinStatus").textContent = "🔲 QR check-in is open (code changes every 15 s).";
   syncBroadcast(win);
-  renderSheet(); renderPolls(); renderForum(); renderMaterials(); renderStart();
+  renderSheet(); renderPolls(); renderForum(); renderReports(); renderStart();
 }
 // ---------- assignments ----------
 const fmtDate = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 let assignments = [], editing = null, keptFile = null;
 function showView(view) {
-  const as = view === "as";
+  currentView = view;
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
-  $("layout").classList.toggle("hidden", as); $("asView").classList.toggle("hidden", !as);
-  if (as) openAssignments();
+  $("layout").classList.toggle("hidden", view !== "lec"); $("asView").classList.toggle("hidden", view !== "as");
+  $("matView").classList.toggle("hidden", view !== "mat");
+  if (view === "as") openAssignments();
+  if (view === "mat") { $("matMsg").textContent = ""; openMaterials(); }
   renderStart();
 }
 $("views").querySelectorAll("button").forEach(b => b.onclick = () => showView(b.dataset.view));
@@ -945,7 +1060,7 @@ async function openAssignments() {
   assignments = list;
   $("asList").innerHTML = list.length ? list.map(a => `<details class="as-item" data-aid="${a.id}">
       <summary><span class="grow"><b dir="auto">${esc(a.title)}</b>
-        <span class="muted small">${a.deadline ? `Due ${fmtDate(a.deadline)}` : "No deadline"}</span></span>
+        <span class="muted small">${a.deadline ? `Due ${fmtDate(a.deadline)}` : "No deadline"} · <span class="${a.submitted ? "ok" : ""}">${a.submitted} of ${courseSize} submitted</span></span></span>
         <button class="small-btn" data-editas="${a.id}">✎ Edit</button>
         <button class="small-btn" data-delas="${a.id}" aria-label="Delete this assignment">🗑</button></summary>
       <div class="small muted">Loading…</div></details>`).join("")
@@ -958,7 +1073,7 @@ async function openAssignments() {
     d.querySelector("summary + *").outerHTML = `<div>
       ${r.assignment.file_name ? fileButtons(`/api/l/assignments/${r.assignment.id}/file`, r.assignment.file_name) : ""}
       ${r.assignment.instructions ? `<details class="small"><summary>What students were asked to do</summary><div class="md" dir="auto">${md(r.assignment.instructions)}</div></details>` : ""}
-      <h2 style="margin-top:12px">Who submitted</h2>
+      <h2 style="margin-top:12px">Submitted (${r.submissions.length} of ${r.submissions.length + r.missing.length})</h2>
       ${r.submissions.map(s => `<details class="post"><summary><bdi>${esc(s.name)}</bdi>
         <span class="muted small">· ${fmtDate(s.submitted_at)}</span> ${s.late ? '<span class="badge warn">late</span>' : ""}</summary>
         <p class="muted small">Work: ${file(s)}</p>
@@ -966,7 +1081,9 @@ async function openAssignments() {
         <div class="md small" dir="auto">${s.review ? md(s.review) : '<p class="muted">No feedback yet.</p>'}</div>
         <button class="small-btn" data-compare="${esc(s.student_id)}">${s.comparison ? "⚖ Compare again" : "⚖ Compare with the class"}</button>
         <div class="md small" dir="auto">${s.comparison ? md(s.comparison) : ""}</div></details>`).join("")
-      || '<p class="muted small">Nobody has submitted yet.</p>'}</div>`;
+      || '<p class="muted small">Nobody has submitted yet.</p>'}
+      ${r.missing.length ? `<details style="margin-top:12px"><summary><b>Not submitted yet (${r.missing.length})</b></summary>
+        <ul class="names small">${r.missing.map(n => `<li><bdi>${esc(n)}</bdi></li>`).join("")}</ul></details>` : ""}</div>`;
   });
   $("asList").onclick = async e => {  // the submissions are drawn later, when an assignment is opened
     const b = e.target.closest("[data-compare]"); if (!b) return;
@@ -1074,7 +1191,8 @@ $("passBtn").onclick = async () => {
 $("delCourseBtn").onclick = async () => {
   if (!courseId) return;
   const name = $("courseSel").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "");
-  if (prompt(`This deletes the course with its attendance, polls, forum and homework. Type its name to confirm: ${name}`)?.trim() !== name.trim()) return;
+  if (await askText(`This deletes the course with its attendance, polls, forum, homework and materials. Type its name to confirm: ${name}`,
+    { must: name, button: "Delete the course" }) === null) return;
   const r = await api(`/api/l/courses/${courseId}/delete`, {});
   if (!r.ok) return alert(r.error);
   stopBroadcast(); lectureId = null; $("settingsModal").classList.add("hidden"); toast("Course deleted"); await loadCourses(); refresh();

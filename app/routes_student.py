@@ -8,6 +8,7 @@ from .files import stored_file
 from .github_link import read_link
 from .homework import review_submission
 from .llm import OfflineClient
+from .login import AttemptLimiter
 from .textfiles import extract_text
 
 DEVICE_COOKIE = "device"
@@ -15,6 +16,8 @@ DEVICE_COOKIE_AGE = 365 * 24 * 3600  # server-set HttpOnly cookie: survives Safa
 
 
 def register(app, svc):
+    wrong_ids = AttemptLimiter(40, 60)  # per class. Only mistakes count, so a full hall can join at once (D-41)
+
     def phone():
         return request.cookies.get(DEVICE_COOKIE)
 
@@ -51,6 +54,8 @@ def register(app, svc):
     def register_phone():
         d = request.get_json(force=True)
         course = svc.courses.by_code(str(d.get("class") or "")) or abort(400, "Scan the class QR code again")
+        if wrong_ids.blocked(course["join_code"]):
+            abort(429, "Too many wrong ID numbers in this class. Wait a minute and try again")
         if svc.roster.uses_ids(course["id"]):
             student = svc.roster.find_by_id(course["id"], str(d.get("id_number") or ""))
             problem = "This ID number is not on the class list. Check it, or ask the lecturer"
@@ -58,6 +63,7 @@ def register(app, svc):
             student = svc.roster.find_by_name(course["id"], str(d.get("name") or ""))
             problem = "Choose your name from the list"
         if student is None:
+            wrong_ids.failed(course["join_code"])
             return jsonify(ok=False, error=problem), 400
         old = svc.devices.student_for(phone(), course["lecturer_id"])
         if old and old != student:  # FR-4.9: no switching names after checking someone in during an open lecture
@@ -101,15 +107,21 @@ def register(app, svc):
             status=svc.attendance.status_of(lecture_id, s.student_id),
             checkin=window["channel"] if window else None,
             polls=svc.polls.for_student(lecture_id, s.student_id),
-            forum=svc.forum.of_lecture(lecture_id, viewer_id=s.student_id),
-            materials=[{"id": m["id"], "title": m["title"], "content": m["content"], "file_name": m["file_name"]}
-                       for m in svc.materials.of_lecture(lecture_id, students_only=True)])
+            forum=svc.forum.of_lecture(lecture_id, viewer_id=s.student_id))
 
-    @app.get("/api/lecture/<int:lecture_id>/materials/<int:material_id>/file")
-    def my_material(lecture_id, material_id):
-        visible_lecture(lecture_id)
-        shared = any(m["id"] == material_id for m in svc.materials.of_lecture(lecture_id, students_only=True))
-        return stored_file(svc.materials.file(material_id) if shared else None)
+    @app.get("/api/my/materials")
+    def my_materials():
+        """The shared files and notes of all my courses."""
+        courses = dict.fromkeys(cid for s in svc.devices.students_on(phone()) for cid in svc.roster.courses_of(s.student_id))
+        return jsonify([{"course": svc.courses.get(cid)["name"],
+                         **{k: m[k] for k in ("id", "title", "content", "file_name", "size", "at")}}
+                        for cid in courses for m in svc.materials.of_course(cid, students_only=True)])
+
+    @app.get("/api/my/materials/<int:material_id>/file")
+    def my_material(material_id):
+        m = svc.materials.get(material_id)
+        in_course(m["course_id"] if m else None)
+        return stored_file(svc.materials.file(material_id) if m["visible_to_students"] else None)
 
     def report(token):
         """Check in with a code that was heard or scanned."""
@@ -171,6 +183,8 @@ def register(app, svc):
 
     def run_review(a, student):
         key, llm = (a["id"], student.student_id), svc.llm(svc.accounts.owner_of("course_id", a["course_id"]))
+        if svc.ai_must_wait() and not isinstance(llm, OfflineClient):  # the work is saved; the page asks again by itself
+            return {**svc.assignments.my_submission(*key), "waiting": True}
         link = svc.assignments.unread_link(*key)
         if link and not isinstance(llm, OfflineClient):  # without an AI key there is no reason to read it
             try:
@@ -219,6 +233,8 @@ def register(app, svc):
     @app.post("/api/my/assignments/<int:assignment_id>/compare")
     def compare_with_others(assignment_id):
         a, s = my_assignment(assignment_id)
+        if svc.ai_must_wait():
+            abort(409, "A check-in is running. Try again when it ends")
         try:
             svc.assignments.compare(assignment_id, s.student_id, svc.llm(svc.accounts.owner_of("course_id", a["course_id"])))
         except ValueError as e:

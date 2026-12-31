@@ -1,4 +1,5 @@
 """The lecture as an object with a lifecycle: Draft → Open → Closed, and Closed → Open again (SRS §3, FR-3.x)."""
+import re
 import sqlite3
 import time
 
@@ -75,16 +76,25 @@ class LectureService:
 MATERIAL_FILES = (".pdf", ".pptx", ".ppt", ".docx", ".xlsx", ".png", ".jpg", ".jpeg", ".txt", ".md", ".csv", ".vtt", ".srt",
                   ".py", ".java", ".js")
 MAX_MATERIAL_BYTES = 20 * 1024 * 1024
+MAX_TITLE = 200
+
+
+FOR_THE_CLASS = "('file', 'summary')"  # the other kinds, reports and transcripts, are only for the lecturer
+
+
+def _natural(title: str) -> list:
+    """Sorts "Lecture 9" before "Lecture 10"."""
+    return [(0, int(part), "") if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", title.casefold()) if part]
 
 
 class MaterialService:
-    """Files, notes and AI reports attached to a lecture (FR-3.5, FR-7.12)."""
+    """The files and notes of a course, and the AI texts about one lecture (FR-3.5, FR-7.12, D-42)."""
 
     def __init__(self, db: sqlite3.Connection, clock=time.time):
         self.db, self.clock = db, clock
 
-    def add(self, lecture_id: int, kind: str, title: str, content: str, visible: bool = False,
-            file: tuple[str, bytes] | None = None) -> int:
+    def add(self, course_id: int, kind: str, title: str, content: str, visible: bool = False,
+            file: tuple[str, bytes] | None = None, lecture_id: int | None = None) -> int:
         if file and not file[0].lower().endswith(MATERIAL_FILES):
             raise ValueError("This type of file can't be shared. Use PDF, PowerPoint, Word, Excel, a picture, text or code")
         if file and len(file[1]) > MAX_MATERIAL_BYTES:
@@ -93,12 +103,16 @@ class MaterialService:
             raise ValueError("The server has no room for more files. Delete old ones first")
         with self.db.transaction():
             mid = self.db.execute(
-                "INSERT INTO materials(lecture_id, kind, title, content, visible_to_students, at, file_name) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)", (lecture_id, kind, title.strip() or "Untitled", content, int(visible),
-                                                self.clock(), file[0][-200:] if file else None)).lastrowid
+                "INSERT INTO materials(course_id, lecture_id, kind, title, content, visible_to_students, at, file_name) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (course_id, lecture_id, kind, title.strip()[:MAX_TITLE] or "Untitled", content,
+                                                   int(visible), self.clock(), file[0][-200:] if file else None)).lastrowid
             if file:
                 self.db.execute("INSERT INTO material_files(material_id, data) VALUES (?, ?)", (mid, file[1]))
         return mid
+
+    def get(self, material_id: int) -> dict | None:
+        r = self.db.execute("SELECT * FROM materials WHERE id = ?", (material_id,)).fetchone()
+        return dict(r) if r else None
 
     def file(self, material_id: int) -> tuple[str, bytes] | None:
         """(name, content), exactly as it was uploaded."""
@@ -106,9 +120,28 @@ class MaterialService:
                             "WHERE m.id = ?", (material_id,)).fetchone()
         return (r["file_name"], r["data"]) if r else None
 
-    def of_lecture(self, lecture_id: int, students_only: bool = False) -> list[dict]:
-        sql = "SELECT * FROM materials WHERE lecture_id = ?" + (" AND visible_to_students = 1" if students_only else "")
-        return [dict(r) for r in self.db.execute(sql + " ORDER BY id DESC", (lecture_id,))]
+    def of_course(self, course_id: int, students_only: bool = False) -> list[dict]:
+        """What the class gets, sorted by name."""
+        rows = self.db.execute(
+            "SELECT m.id, m.kind, m.title, m.content, m.visible_to_students, m.at, m.file_name, LENGTH(f.data) AS size "
+            f"FROM materials m LEFT JOIN material_files f ON f.material_id = m.id WHERE m.course_id = ? AND m.kind IN {FOR_THE_CLASS}"
+            + (" AND m.visible_to_students = 1" if students_only else ""), (course_id,))
+        return sorted((dict(r) for r in rows), key=lambda m: (_natural(m["title"]), m["id"]))
+
+    def ai_texts(self, lecture_id: int) -> list[dict]:
+        """For the lecturer: the reports, transcripts and summaries of one lecture."""
+        return [dict(r) for r in self.db.execute(
+            "SELECT * FROM materials WHERE lecture_id = ? AND kind != 'file' ORDER BY id DESC", (lecture_id,))]
+
+    def rename(self, material_id: int, title: str) -> None:
+        if not title.strip():
+            raise ValueError("Write a name")
+        self.db.execute("UPDATE materials SET title = ? WHERE id = ?", (title.strip()[:MAX_TITLE], material_id))
+
+    def show_to_students(self, material_id: int, visible: bool) -> None:
+        """Only what is meant for the class: a teaching report can't be shared, even by mistake."""
+        self.db.execute(f"UPDATE materials SET visible_to_students = ? WHERE id = ? AND kind IN {FOR_THE_CLASS}",
+                        (int(visible), material_id))
 
     def delete(self, material_id: int) -> None:
         self.db.execute("DELETE FROM materials WHERE id = ?", (material_id,))

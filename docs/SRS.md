@@ -79,7 +79,8 @@ Lecturer 1 ── * Course 1 ── * Lecture
                  │              ├── * AttendanceRecord (student, status, method, time)
                  │              ├── * Poll ── * Question ── * Answer
                  │              ├── * ForumPost ── * Reply
-                 │              └── * Material (files, summaries, AI reports)
+                 │              └── * AI report (only for the lecturer)
+                 ├── * Material (files, notes, lecture summaries)
                  └── * Student (name, linked phone)
 ```
 
@@ -93,9 +94,9 @@ Lecturer 1 ── * Course 1 ── * Lecture
 
 | State | Lecturer | Students |
 |---|---|---|
-| **Draft** | Prepares the lecture: title, polls in advance, materials | **Cannot see it** |
+| **Draft** | Prepares the lecture: title, polls in advance | **Cannot see it** |
 | **Open** | Runs check-in windows, launches polls, answers questions | See it; can check in (during a window), answer polls and post |
-| **Closed** | Can still edit **everything**: attendance, polls, replies, materials, AI reports | Can still read and post in the forum; cannot check in |
+| **Closed** | Can still edit **everything**: attendance, polls, replies, AI reports | Can still read and post in the forum; cannot check in |
 
 ---
 
@@ -127,8 +128,8 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-3.1 | The lecturer creates a lecture in **Draft**. Only the lecturer sees drafts | Must | ✅ |
 | FR-3.2 | The lecturer **opens** a lecture; students now see it | Must | ✅ |
 | FR-3.3 | The lecturer **closes** a lecture and can **reopen** it, for example after closing by mistake | Must | ✅ |
-| FR-3.4 | A lecture list per course: open any past lecture and view or edit its attendance, polls, forum and materials | Must | ✅ |
-| FR-3.5 | Share files (PDF, PowerPoint, Word, Excel, pictures, text, code; up to 20 MB) and notes in a lecture. Students open or download **the file exactly as it was uploaded** | Should | ✅ |
+| FR-3.4 | A lecture list per course: open any past lecture and view or edit its attendance, polls and forum | Must | ✅ |
+| FR-3.5 | Share files (PDF, PowerPoint, Word, Excel, pictures, text, code; up to 20 MB each, several at once) and notes, **in one list for the whole course**, sorted by name ("Lecture 9" before "Lecture 10"). The lecturer can rename, hide or delete each one. Students open or download **the file exactly as it was uploaded** (D-42) | Should | ✅ |
 
 ### 4.4 Attendance (main feature)
 | ID | Requirement | Priority | Demo |
@@ -144,7 +145,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-4.7 | Tokens are short-lived (≈20 s sound, ≈30 s QR) and valid only for the current lecture. The server rejects unknown, expired or foreign tokens | Must | ✅ |
 | FR-4.8 | **Statuses:** *Present* (checked in during a window), *Late*, *Absent*. **Late is set only by the lecturer, by hand.** The lecturer can change any status manually, also after the lecture is closed | Must | ✅ |
 | FR-4.9 | A phone that already checked in a student in this lecture cannot switch to another name in the same lecture | Must | ✅ |
-| FR-4.10 | **Live attendance sheet:** counter (e.g. 32/40), status per student, time, method, and whether a phone is linked | Must | ✅ |
+| FR-4.10 | **Live attendance sheet:** counter (e.g. 32/40, also in large on the projector during a check-in), a filter by status, status per student, time, method, and whether a phone is linked | Must | ✅ |
 | FR-4.11 | **Offline sheet:** Excel export per lecture, a course overview (students × lectures) and a homework sheet (who submitted what, and when) | Must | ✅ |
 | FR-4.12 | Attendance and participation are **separate**: a student who is Absent or Late, for example watching from home on Zoom, can still answer polls and post in the forum | Must | ✅ |
 | FR-4.13 | Head count from a class photo as a sanity check | Won't | — |
@@ -197,7 +198,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-7.9 | The lecturer edits the ready-made prompt | Could | 🔧 |
 | FR-7.10 | A lecture summary **for students** | Could | ✅ |
 | FR-7.11 | A link (URL) to a Zoom recording | Won't | — |
-| FR-7.12 | The report is saved in the lecture's materials | Should | ✅ |
+| FR-7.12 | The report is saved with its lecture, in the AI tab. A summary for students also appears in the course materials | Should | ✅ |
 
 #### 4.7.3 Lecturer batch review (removed, D-24)
 | ID | Requirement | Priority | Demo |
@@ -214,7 +215,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-7.18 | A student submits their work from the phone and gets an **AI review** that sees **the assignment and their work**. It is written in Hebrew: meeting the requirements, strengths, what to improve | Must | ✅ |
 | FR-7.19 | The AI **never reveals** another student's work (no quotes, no descriptions), never invents facts (it marks them "לבדיקה"), and gives no grade. Other submissions reach the AI as text only, without names | Must | ✅ |
 | FR-7.20 | Submitting again **replaces** the earlier submission, and the **date of the latest submission** is shown. Submissions after the deadline are accepted and marked **late** (D-23) | Must | ✅ |
-| FR-7.21 | The lecturer sees every submission: name, file, latest date, late flag, and the review the student got | Must | ✅ |
+| FR-7.21 | The lecturer sees how many submitted, who did not, and every submission: name, file, latest date, late flag, and the review the student got | Must | ✅ |
 | FR-7.22 | Keep every version of a submission (history) | Won't (now) | — |
 | FR-7.23 | ~~The batch tool reads Word/PDF and ignores quotations~~ The file reader (FR-7.17) now serves the assignments flow | Removed | — |
 | FR-7.24 | The lecturer can **edit** a published assignment (title, text, deadline). Submissions and their reviews stay; late or not follows the current deadline | Must | ✅ |
@@ -307,6 +308,9 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-37 | 2026-12-30 | **The assignment file is kept and shown as it is** (before, only its text was kept) | Extracted text lost tables, pictures, formulas and the layout |
 | D-38 | 2026-12-30 | **Submitted files and materials are kept as they are too.** The lecturer opens the student's file. When the server is full, a submission is still accepted, but only its text is kept | The lecturer saw only a file name. A full disk must never make a student miss a deadline |
 | D-39 | 2026-12-30 | **The program checks that feedback is in Hebrew.** An answer that is mostly English is sent back once to be translated | Asking was not enough: with homework in English, a comparison came back in English |
+| D-40 | 2026-12-31 | **On a host that answers one request at a time, AI feedback waits while a check-in is running.** The work is saved at once, and the page asks for the feedback again by itself. A check-in counts as running only while the laptop sends codes, so a forgotten one blocks nothing | In a simulation, a check-in waited 7.5 s for an AI answer of 8 s. A sound code lives 20 s, so a longer answer would make students miss the check-in. An AI answer that started *before* the check-in still holds it up |
+| D-41 | 2026-12-31 | **Guessing ID numbers is limited:** 40 wrong numbers in one class, then a minute's wait. Correct numbers don't count | On a public address anyone who has the class code could try numbers without end. Counting only mistakes lets a full hall join at the same moment |
+| D-42 | 2026-12-31 | **Materials belong to the course and not to a lecture.** AI reports stay with their lecture. In the upgrade (version 9), files move to the course of their lecture, and files of a draft lecture stay hidden | A student who studies for an exam looks for "Lecture 12" and does not remember in which lecture it was uploaded. A syllabus belongs to no lecture. Moodle, which students already know, works this way |
 | D-24 | 2026-11-23 | The lecturer's batch review tool (upload all files at once, similarity table) was **removed** | The assignments flow (§4.7.4) covers feature 5 for both students and lecturers: every submission and its review is kept, and the lecturer sees them all. Two tools for the same job confused users. A numeric similarity table was not wanted (D-22) |
 | D-16 | 2026-11-17 | Students can **get ready before** the lecturer starts the sound (FR-4.4a), with a 2-minute limit | Real-phone test: the *Check in* button appeared only after the sound had started, so the first broadcast was missed and the flow felt clumsy. Listening early fixes this, and the time limit keeps the privacy promise (NFR-4) |
 

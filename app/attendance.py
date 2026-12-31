@@ -50,6 +50,11 @@ class AttendanceService:
                             (lecture_id,)).fetchone()
         return dict(r) if r else None
 
+    def is_live(self) -> bool:
+        """Is a laptop sending codes right now, in any class? A window that somebody forgot to end doesn't count."""
+        return self.db.execute("SELECT 1 FROM tokens t JOIN checkin_windows w ON w.id = t.window_id "
+                               "WHERE w.closed_at IS NULL AND t.expires_at >= ? LIMIT 1", (self.clock(),)).fetchone() is not None
+
     # ----- tokens -----
     def issue_token(self, lecture_id: int) -> str:
         """A fresh one-time token for the open window (the laptop asks every ~10 s for sound, ~15 s for QR)."""

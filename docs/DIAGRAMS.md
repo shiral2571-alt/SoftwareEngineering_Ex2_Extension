@@ -18,7 +18,8 @@ flowchart LR
     Lecture --> Attendance[✅ Attendance<br/>Present · Late · Absent]
     Lecture --> Polls[📊 Polls]
     Lecture --> Forum[💬 Forum]
-    Lecture --> Materials[📁 Materials<br/>and AI reports]
+    Lecture --> Reports[🤖 AI reports]
+    Course --> Materials[📁 Materials]
     Student([🧑‍🎓 Student + phone]) --> Attendance
     Student --> Polls
     Student --> Forum
@@ -114,8 +115,9 @@ classDiagram
     class MaterialService {
         -db: Connection
         -clock
-        +add(lecture_id, kind, title, content, visible) int
-        +of_lecture(lecture_id, students_only) list
+        +add(course_id, kind, title, content, visible) int
+        +of_course(course_id, students_only) list
+        +ai_texts(lecture_id) list
     }
     class AttendanceService {
         -db: Connection
@@ -303,7 +305,7 @@ sequenceDiagram
         TF->>TF: statistics only
     end
     TF-->>API: report, with "Model: …" on top
-    API-->>UI: show it and save it in Materials
+    API-->>UI: show it and save it with the lecture
 ```
 
 ### B7. Sequence: a student submits homework (low level)

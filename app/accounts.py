@@ -19,7 +19,7 @@ OWNER_SQL = {
     "lecture_id": "SELECT c.lecturer_id FROM lectures l JOIN courses c ON c.id = l.course_id WHERE l.id = ?",
     "poll_id": _LECTURE.format("polls x"),
     "post_id": _LECTURE.format("posts x"),
-    "material_id": _LECTURE.format("materials x"),
+    "material_id": "SELECT c.lecturer_id FROM materials m JOIN courses c ON c.id = m.course_id WHERE m.id = ?",
     "reply_id": "SELECT c.lecturer_id FROM replies r JOIN posts p ON p.id = r.post_id "
                 "JOIN lectures l ON l.id = p.lecture_id JOIN courses c ON c.id = l.course_id WHERE r.id = ?",
     "assignment_id": "SELECT c.lecturer_id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE a.id = ?",
@@ -108,9 +108,9 @@ class AccountService:
         lectures = "(SELECT id FROM lectures WHERE course_id = ?)"
         self.db.execute("DELETE FROM tokens WHERE window_id IN "
                         f"(SELECT id FROM checkin_windows WHERE lecture_id IN {lectures})", (course_id,))
-        for table in ("checkin_windows", "attendance", "polls", "posts", "materials"):  # answers, replies... cascade
+        for table in ("checkin_windows", "attendance", "polls", "posts"):  # answers, replies... cascade
             self.db.execute(f"DELETE FROM {table} WHERE lecture_id IN {lectures}", (course_id,))
-        for table in ("lectures", "assignments", "enrollments"):
+        for table in ("materials", "lectures", "assignments", "enrollments"):
             self.db.execute(f"DELETE FROM {table} WHERE course_id = ?", (course_id,))
         self.db.execute("DELETE FROM courses WHERE id = ?", (course_id,))
         gone = ("(SELECT student_id FROM students WHERE lecturer_id = ? "

@@ -80,6 +80,34 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtTime = ts => ts ? new Date(ts * 1000).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
+// Asks for a line of text in a small window of the page: some browsers block the built-in prompt().
+// Gives null if it was cancelled. `must` = the button works only when exactly this text is typed.
+function askText(question, { value = "", must = null, button = "Save" } = {}) {
+  return new Promise(done => {
+    const box = document.createElement("dialog");
+    box.className = "ask";
+    box.innerHTML = `<form method="dialog"><label for="askInput"><bdi>${esc(question)}</bdi></label>
+      <input id="askInput" dir="auto" autocomplete="off" maxlength="200" value="${esc(value)}">
+      <div class="ask-buttons"><button type="button" class="small-btn">Cancel</button>
+      <button value="ok" class="small-btn primary">${esc(button)}</button></div></form>`;
+    const input = box.querySelector("input"), ok = box.querySelector("[value=ok]");
+    const check = () => { ok.disabled = must === null ? !input.value.trim() : input.value.trim() !== must.trim(); };
+    input.oninput = check; check();
+    box.querySelector("[type=button]").onclick = () => box.close("");
+    box.onclose = () => { box.remove(); done(box.returnValue === "ok" ? input.value.trim() : null); };
+    document.body.append(box); box.showModal(); input.select();
+  });
+}
+
+// Both pages refresh every few seconds. A list is drawn again only if its data changed: `if (!changed(name, data)) return;`
+const drawn = {};
+function changed(name, data) {
+  const now = JSON.stringify(data);
+  if (drawn[name] === now) return false;
+  drawn[name] = now;
+  return true;
+}
+
 // Minimal, safe Markdown for AI reports: escape first, then headings, bold and bullets.
 function md(text) {
   let html = "", inList = false;
@@ -93,6 +121,16 @@ function md(text) {
     else if (line.trim()) html += `<p>${line}</p>`;
   }
   return html + (inList ? "</ul>" : "");
+}
+
+// One line of the course materials: the kind of file, its name and its size. A note opens in place.
+function materialMain(m, url) {
+  const type = m.file_name ? m.file_name.split(".").pop().toUpperCase() : "NOTE", opens = /^(PDF|PNG|JPE?G)$/.test(type);
+  const size = m.size ? (m.size >= 1048576 ? (m.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(m.size / 1024)) + " KB") : "";
+  const label = `<span class="ftype" data-type="${esc(type)}">${esc(type)}</span><span class="grow"><bdi>${esc(m.title)}</bdi> <span class="muted small">${size}</span></span>`;
+  return m.file_name ? `<a class="mat-main" href="${esc(url)}" ${opens ? 'target="_blank" rel="noopener"' : ""}>${label}</a>`
+    + (opens ? `<a class="btn small-btn" href="${esc(url)}?download=1" title="Download" aria-label="Download ${esc(m.title)}">⬇</a>` : "")
+    : `<details class="mat-main" data-note="${m.id}"><summary>${label}</summary><div class="md small">${md(m.content)}</div></details>`;
 }
 
 // PDFs and pictures open in a new tab; every file can be downloaded.

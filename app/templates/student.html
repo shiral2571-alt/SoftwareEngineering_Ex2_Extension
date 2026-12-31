@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Class App</title>
+<title>Acoustic Attendance</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 <script src="https://cdn.jsdelivr.net/npm/ggwave@0.4.0/ggwave.js"></script>
@@ -11,10 +11,11 @@
 </head>
 <body>
 <main>
-  <h1>🎓 Class App</h1>
+  <h1>🎓 Acoustic Attendance</h1>
 
   <!-- 0. No class yet: normally the Join QR brings the class code by itself -->
   <section id="codeCard" class="card hidden">
+    <button class="small-btn" data-back style="margin-bottom:12px">‹ Back</button>
     <h2>Join your class</h2>
     <p class="muted small">Scan the QR on the screen, or type the class code.</p>
     <label for="codeIn">Class code</label>
@@ -25,6 +26,7 @@
 
   <!-- 1. One-time registration: type your ID number, or pick your name if the list has no numbers (SRS D-32) -->
   <section id="registerCard" class="card hidden">
+    <button class="small-btn" data-back style="margin-bottom:12px">‹ Back</button>
     <h2>Who are you?</h2>
     <p id="regCourse" style="margin:0"></p>
     <p class="muted small">Only once. This phone then stays linked to you.</p>
@@ -42,6 +44,8 @@
     <div id="lecCards"></div>
     <h2 style="margin-top:16px">📝 Homework</h2>
     <div id="hwCards"></div>
+    <h2 style="margin-top:16px">📁 Materials</h2>
+    <div id="matList"></div>
     <p class="muted small" style="margin-top:20px"><button class="link small" id="otherClass">Join another class</button> · <a href="/lecturer" style="color:inherit">I'm a lecturer</a></p>
   </section>
 
@@ -87,10 +91,9 @@
       <p id="listenMsg" class="muted small" style="text-align:center"></p>
     </div>
 
-    <div class="tabs" id="tabs">
+    <div class="tabs one-row" id="tabs">
       <button data-tab="polls" aria-selected="true">📊 Polls <span id="pollBadge"></span></button>
       <button data-tab="forum">💬 Forum</button>
-      <button data-tab="mat">📁 Materials</button>
     </div>
     <section id="tab-polls"></section>
     <section id="tab-forum" class="hidden">
@@ -101,13 +104,13 @@
       </div>
       <div id="forumList" class="card"></div>
     </section>
-    <section id="tab-mat" class="hidden"><div id="matList" class="card"></div></section>
   </section>
 </main>
 
 <script>
 let lectureId = null, stopMic = null, sent = {};
 const STATUS = { present: ["✅ You're checked in", "ok"], late: ["🕒 Marked late", "warn"], absent: ["Not checked in", "muted"] };
+const statusOf = (status, state) => status === "absent" && state === "closed" ? ["Absent", "bad"] : STATUS[status];
 
 // ---------- registration ----------
 let byId = true;
@@ -129,6 +132,11 @@ $("codeBtn").onclick = () => {
 };
 $("codeIn").onkeydown = e => { if (e.key === "Enter") $("codeBtn").click(); };
 $("otherClass").onclick = () => { $("codeIn").value = $("codeMsg").textContent = ""; only("codeCard"); };
+// Back to my lectures. A phone that is in no class yet has none, so it goes to the site's home page.
+document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => {
+  if (!home.registered) { location.href = "/"; return; }
+  classCode = ""; home.visited = true; only("homeView"); home();
+});
 $("regBtn").onclick = async () => {
   const typed = $(byId ? "idNumber" : "name").value.trim();
   if (!typed) return;
@@ -137,7 +145,7 @@ $("regBtn").onclick = async () => {
   if (!r.ok) { $("regMsg").textContent = r.error || "Something went wrong"; return; }
   $("idNumber").value = $("name").value = "";
   toast(`Welcome, ${r.name}`);
-  classCode = ""; history.replaceState(null, "", "/");
+  classCode = ""; materialsAt = 0; history.replaceState(null, "", "/");
   only("homeView"); home();
 };
 $("idNumber").onkeydown = e => { if (e.key === "Enter") $("regBtn").click(); };
@@ -148,16 +156,18 @@ async function home() {
   const s = await api("/api/me" + (classCode ? "?class=" + classCode : ""));
   if (s.ok === false) return;  // no answer this time; the page asks again
   if (!s.registered) { if ($("registerCard").classList.contains("hidden") && $("codeCard").classList.contains("hidden")) showRegister(); return; }
+  home.registered = true;
   if (classCode) { classCode = ""; history.replaceState(null, "", "/"); }
   $("who").textContent = s.name;
   $("lecView").classList.add("hidden"); $("homeView").classList.remove("hidden");
   $("lecCards").innerHTML = s.lectures.map(l => `<button class="card lec-item" data-id="${l.id}">
       <div class="row"><b class="grow">${esc(l.title)}</b><span class="state ${l.state}">${l.state}</span></div>
-      <div class="small muted"><bdi>${esc(l.course)}</bdi> · <span class="${STATUS[l.status][1]}">${STATUS[l.status][0]}</span>
+      <div class="small muted"><bdi>${esc(l.course)}</bdi> · <span class="${statusOf(l.status, l.state)[1]}">${statusOf(l.status, l.state)[0]}</span>
       ${l.checkin ? ' · <b class="ok">check-in is open!</b>' : ""}</div></button>`).join("")
     || '<p class="muted card">No lectures yet. When your lecturer opens one, it appears here.</p>';
   $("lecCards").querySelectorAll(".lec-item").forEach(b => b.onclick = () => openLecture(+b.dataset.id));
   renderHomeworkList(await api("/api/my/assignments"));
+  if (Date.now() - materialsAt > 30000) loadMaterials();
   const open = s.lectures.filter(l => l.state === "open");
   if (open.length === 1 && !home.visited) { home.visited = true; openLecture(open[0].id); } // the usual case: straight in
 }
@@ -176,12 +186,11 @@ async function refresh() {
   if (L.ok === false) { home(); return; }
   $("lecTitle").textContent = L.title;
   $("lecState").className = "state " + L.state; $("lecState").textContent = L.state;
-  const [label, cls] = STATUS[L.status];
+  const [label, cls] = statusOf(L.status, L.state);
   $("statusLine").className = "big-status " + cls; $("statusLine").textContent = label;
   renderCheckin(L);
   renderPolls(L.polls);
   renderForum(L.forum);
-  renderMaterials(L.materials);
 }
 
 // ---------- homework (feature 5): submit, then read the AI review ----------
@@ -216,20 +225,32 @@ function openHomework(id) {
 function showSubmission(s) {
   $("hwStatus").textContent = s ? `✓ Last submitted ${fmtDate(s.submitted_at)} (${s.filename})${s.late ? " — after the deadline" : ""}. Submitting again replaces it.`
                                 : "Not submitted yet.";
-  $("hwReviewCard").classList.toggle("hidden", !s?.review);
-  $("hwReview").innerHTML = s?.review ? md(s.review) : "";
+  $("hwReviewCard").classList.toggle("hidden", !s);
+  $("hwReview").innerHTML = s?.review ? md(s.review) : s?.waiting
+    ? "<p>Your work is submitted. A check-in is running right now, so the feedback starts when it ends. You can keep this page open.</p>"
+    : "<p>No feedback yet.</p>";
+  $("hwAgainBtn").textContent = s?.review ? "↻ Review again" : "Get feedback";
+  $("hwCompareBtn").disabled = !!s?.waiting;
   $("hwComparison").innerHTML = s?.comparison ? md(s.comparison) : "";
   $("hwCompareNote").classList.toggle("hidden", !!s?.comparison);
   $("hwCompareBtn").textContent = s?.comparison ? "⚖ Compare again" : "⚖ Compare with the class";
 }
+let hwRetry = null;
 async function hwSend(path, body) {
+  const id = hwId, submitting = path.endsWith("/submit");
+  clearTimeout(hwRetry);
   $("hwSubmitBtn").disabled = $("hwAgainBtn").disabled = true;
   $("hwReviewCard").classList.remove("hidden"); $("hwReview").textContent = "Reading your work and writing feedback… (up to a minute)";
-  const r = await api(path, body);
+  let r;
+  try { r = await api(path, body); } catch { r = { error: "No connection. Try again" }; }
   $("hwSubmitBtn").disabled = $("hwAgainBtn").disabled = false;
-  if (!r.ok) { toast("⚠ " + (r.error || "Not submitted")); showSubmission(assignments.find(x => x.id === hwId)?.submission); return; }
-  const a = assignments.find(x => x.id === hwId); if (a) a.submission = r.submission;
-  renderHomeworkList.last = null; showSubmission(r.submission); toast("✅ Submitted");
+  const a = assignments.find(x => x.id === id);
+  if (r.ok && a) { a.submission = r.submission; renderHomeworkList.last = null; }
+  if (!r.ok) toast("⚠ " + (r.error || "Something went wrong. Try again"));
+  else if (submitting) toast("✅ Submitted");
+  if (hwId !== id) return;  // another assignment was opened meanwhile
+  showSubmission(a?.submission);
+  if (r.ok && r.submission.waiting) hwRetry = setTimeout(() => { if (hwId === id) hwSend(`/api/my/assignments/${id}/review`, {}); }, 15000);
 }
 let hwKind = "file";
 function chooseKind(kind) {
@@ -253,21 +274,24 @@ $("hwCompareBtn").onclick = async () => {
   if (!r.ok) toast("⚠ " + (r.error || "Not compared. Try again"));
 };
 $("hwAgainBtn").onclick = () => hwSend(`/api/my/assignments/${hwId}/review`, {});
-$("hwBackBtn").onclick = () => { hwId = null; $("hwView").classList.add("hidden"); home.visited = true; home(); };
+$("hwBackBtn").onclick = () => { hwId = null; clearTimeout(hwRetry); $("hwView").classList.add("hidden"); home.visited = true; home(); };
 
-// ---------- materials ----------
-// The page refreshes every 3 s. Rebuilding the list would close any item the student opened,
-// so rebuild only when the materials changed, and keep open items open.
-let lastMaterials = "";
-function renderMaterials(materials) {
-  const key = JSON.stringify(materials);
-  if (key === lastMaterials) return;
-  lastMaterials = key;
-  const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.id));
-  $("matList").innerHTML = materials.length ? materials.map(m => `<details class="post" data-id="${m.id}" ${opened.has(String(m.id)) ? "open" : ""}>
-      <summary>📄 <bdi dir="ltr">${esc(m.title)}</bdi></summary>${m.file_name ? fileButtons(`/api/lecture/${lectureId}/materials/${m.id}/file`, m.file_name) : ""}
-      <div class="md small">${md(m.content)}</div></details>`).join("")
-    : '<p class="muted">Nothing shared yet.</p>';
+// ---------- materials of my courses ----------
+// They change rarely, so the home screen asks for them every 30 s and not every 3 s like the rest.
+let materialsAt = 0;
+async function loadMaterials() {
+  materialsAt = Date.now();
+  let list;
+  try { list = await api("/api/my/materials"); } catch { list = null; }
+  if (!Array.isArray(list)) { materialsAt = 0; return; }
+  if (!changed("materials", list)) return;
+  const opened = new Set([...$("matList").querySelectorAll("details[open]")].map(d => d.dataset.note));
+  const courses = [...new Set(list.map(m => m.course))];
+  $("matList").innerHTML = courses.map(c => `<div class="card">${courses.length > 1 ? `<b><bdi>${esc(c)}</bdi></b>` : ""}
+      ${list.filter(m => m.course === c).map(m => `<div class="mat-row">${materialMain(m, `/api/my/materials/${m.id}/file`)}
+        ${m.file_name && m.content ? `<div class="md small">${md(m.content)}</div>` : ""}</div>`).join("")}</div>`).join("")
+    || '<p class="muted small">Nothing shared yet.</p>';
+  $("matList").querySelectorAll("details").forEach(d => { d.open = opened.has(d.dataset.note); });
 }
 
 // ---------- check-in: "get ready" early, so the first sound is never missed (SRS FR-4.4, D-16) ----------
@@ -337,10 +361,24 @@ async function onToken(token) {
 }
 
 // ---------- polls (participation is open to everyone, even if not checked in — FR-4.12) ----------
+// The page refreshes every 3 s. Rebuilding a question would close the phone's keyboard in the middle of an answer.
+let typingUntil = 0;
+["focusin", "input"].forEach(e => $("tab-polls").addEventListener(e, () => { typingUntil = Date.now() + 10000; }));
+const pollText = id => $("tab-polls").querySelector(`textarea[data-q="${id}"]`);
+async function sendAnswer(body) {
+  document.activeElement?.blur(); typingUntil = 0;
+  let r;
+  try { r = await api("/api/answer", body); } catch { r = { error: "No connection. Try again" }; }
+  if (!r.ok) toast("⚠ " + (r.error || "Not sent. The poll may be closed"));
+  await refresh();
+}
 function renderPolls(polls) {
   const open = polls.reduce((n, p) => n + p.questions.filter(q => !q.answered).length, 0);
   $("pollBadge").textContent = open ? `(${open})` : "";
-  const typed = {};
+  const writing = document.activeElement?.matches("#tab-polls textarea") ? document.activeElement : null;
+  if (writing && Date.now() < typingUntil) return;
+  if (!changed("polls", [lectureId, polls])) return;
+  const typed = {}, focused = writing?.dataset.q;
   $("tab-polls").querySelectorAll("textarea[data-q]").forEach(t => { if (t.value) typed[t.dataset.q] = t.value; });
   $("tab-polls").innerHTML = polls.length ? polls.map(p => `<div class="card"><h2>${esc(p.title)}</h2>
     ${p.questions.map((q, i) => `<div style="margin:10px 0"><b>${i + 1}. ${esc(q.text)}</b>
@@ -349,13 +387,12 @@ function renderPolls(polls) {
         : q.options.map((o, j) => `<button class="opt ${q.my_option === j ? "chosen" : ""} ${q.correct === j ? "correct" : ""}"
              data-q="${q.id}" data-j="${j}" ${q.answered ? "disabled" : ""}>${esc(o)}${q.correct === j ? " ✓" : ""}${q.my_option === j ? " ←" : ""}</button>`).join("")}
     </div>`).join("")}</div>`).join("") : '<p class="muted card">No poll right now.</p>';
-  Object.entries(typed).forEach(([id, v]) => { const t = $("tab-polls").querySelector(`textarea[data-q="${id}"]`); if (t) t.value = v; });
-  $("tab-polls").querySelectorAll("button.opt").forEach(b => b.onclick = async () => {
-    await api("/api/answer", { question_id: +b.dataset.q, option: +b.dataset.j }); refresh();
-  });
-  $("tab-polls").querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
-    const t = $("tab-polls").querySelector(`textarea[data-q="${b.dataset.send}"]`);
-    if (t.value.trim()) { await api("/api/answer", { question_id: +b.dataset.send, text: t.value }); refresh(); }
+  Object.entries(typed).forEach(([id, v]) => { const t = pollText(id); if (t) t.value = v; });
+  if (focused) pollText(focused)?.focus();
+  $("tab-polls").querySelectorAll("button.opt").forEach(b => b.onclick = () => sendAnswer({ question_id: +b.dataset.q, option: +b.dataset.j }));
+  $("tab-polls").querySelectorAll("[data-send]").forEach(b => b.onclick = () => {
+    const text = pollText(b.dataset.send).value;
+    if (text.trim()) sendAnswer({ question_id: +b.dataset.send, text });
   });
 }
 
@@ -364,6 +401,7 @@ function renderPolls(polls) {
 const postKeys = (() => { try { return JSON.parse(localStorage.getItem("postKeys")) || {}; } catch { return {}; } })();
 const savePostKeys = () => { try { localStorage.setItem("postKeys", JSON.stringify(postKeys)); } catch {} };
 function renderForum(posts) {
+  if (!changed("forum", [lectureId, posts, Object.keys(postKeys)])) return;
   $("forumList").innerHTML = posts.length ? posts.map(p => `<div class="post">
     <div class="row small muted"><span class="grow">${fmtTime(p.at)} · ${p.lecturer ? '<b class="ok">🎓 Lecturer</b>' : `<bdi>${esc(p.author)}</bdi>` + (p.mine || postKeys[p.id] ? " (you)" : "")}</span>
       <button class="vote" data-vote="${p.id}" aria-pressed="${p.upvoted}" title="Me too">👍 ${p.votes}</button>
@@ -390,7 +428,7 @@ $("postBtn").onclick = async () => {
 // ---------- tabs ----------
 $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => {
   $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["polls", "forum", "mat"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["polls", "forum"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
 });
 
 const q = new URLSearchParams(location.search).get("qr");

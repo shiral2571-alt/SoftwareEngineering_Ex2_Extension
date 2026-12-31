@@ -39,7 +39,7 @@ flowchart TB
 ## 2. Components
 | # | Component | Files | Responsibility | Built or composed |
 |---|---|---|---|---|
-| C1 | **Student client** | `templates/student.html` | Registration, lecture list, *Get ready / Check in*, polls, forum, materials. Polls the server every 3 s | Ours |
+| C1 | **Student client** | `templates/student.html` | Registration, lecture list, *Get ready / Check in*, polls, forum, course materials. Polls the server every 3 s | Ours |
 | C2 | **Lecturer client** | `templates/lecturer.html` | Courses, lecture list and lifecycle, check-in windows, live sheet, poll builder, forum moderation, materials and AI, settings. Polls every 2.5 s | Ours |
 | C3 | **Sound channel** | `static/sound.js` | `broadcast(token)` on the laptop; `listen(onToken) → stop()` on the phone; a plausibility check on decoded text | **Composed:** ggwave 0.4.0 (MIT), WebAudio |
 | C4 | **QR channel** | `lecturer.html` | A full-screen rotating QR (`/j/<token>`) and a *Join QR* | **Composed:** qrcode-generator 1.4.4 |
@@ -47,7 +47,7 @@ flowchart TB
 | C6 | **Course & roster** | `roster.py` | Courses, students, enrollments; import from CSV or xlsx (names and ID numbers) | Ours (+ openpyxl) |
 | C6b | **Name finder** | `name_finder.py` | Finds the names in any Excel or CSV list: titles anywhere, no titles, several sheets, repeated rows | Ours (+ openpyxl) |
 | C7 | **Identity** | `identity.py` | One name ↔ one phone per lecturer; claim, release and reset | Ours |
-| C8 | **Lecture lifecycle** | `lectures.py` | Draft → Open → Closed → Reopen, as a state machine; materials | Ours |
+| C8 | **Lecture lifecycle** | `lectures.py` | Draft → Open → Closed → Reopen, as a state machine; the materials of a course | Ours |
 | C9 | **Attendance** | `attendance.py` | Check-in windows, one-time short-lived tokens, Present / Late / Absent | Ours |
 | C10 | **Polls** | `polls.py` | Multi-question polls (quiz, choice, text), launch and close, answers, results, file import and template | Ours |
 | C11 | **Forum** | `forum.py` | Posts (named, fully anonymous, or by the lecturer), replies, 👍, delete | Ours |
@@ -105,7 +105,8 @@ erDiagram
     LECTURE ||--o{ POST : has
     POST ||--o{ REPLY : has
     POST ||--o{ UPVOTE : gets
-    LECTURE ||--o{ MATERIAL : has
+    COURSE ||--o{ MATERIAL : has
+    LECTURE |o--o{ MATERIAL : "AI reports of"
     COURSE ||--o{ ASSIGNMENT : has
     ASSIGNMENT ||--o{ SUBMISSION : receives
     STUDENT ||--o{ SUBMISSION : submits
