@@ -46,7 +46,8 @@ Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in `d2d66cc`
 - All 184 automated tests pass; 16 are new: 12 in `tests/test_reliability.py` (items 1, 4, 6 and 9) and 4 for item 13. GitHub's tests passed for `8a954a6`.
 - A simulated class of 40 phones: all marked present, no failed requests.
 - In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12, 14, and the screens of 13) has no automated tests.
-- **Not tested:** real phones, a real AI key, and the live site after signing in.
+- On the live site, still on the `main` version, Raz checked in with one real phone: it was registered, and the time on the page was right (2026-12-31). The page shows times by the clock of whoever looks at it, so this does not check the Excel file (item 5).
+- **Not tested:** several real phones together, a real AI key, the times in the live Excel file, and this branch on the live site.
 
 ## Known limits that stay
 - On the free host, an AI answer still holds up everyone when **no** check-in is running, and also when it started just before one. Don't ask for feedback right before a check-in.
