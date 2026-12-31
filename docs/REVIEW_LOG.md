@@ -1,0 +1,55 @@
+# Review log: branch `polish-before-presentation`
+
+For Shira, and for the Claude that works with her. It lists every problem we found while going over the tool before the presentation, and what was changed. New items are added at the end of the list.
+
+- **Started from:** `main` at `8e94d5a` (2026-12-30).
+- **Goal:** make the existing features excellent. No new features.
+- **Not touched:** `main`, the live site and its database. There are no database changes, so no upgrade is needed.
+
+## After merging
+1. In the PythonAnywhere Bash console, run both parts. The script also sets the clock (item 5), so `git pull` alone is not enough:
+   ```bash
+   git -C tool pull && bash tool/tools/setup_cloud.sh
+   ```
+2. On the live site, check what could not be checked locally:
+   - a check-in by sound and one by QR, with several real phones;
+   - the Excel file: it downloads, and its times are right;
+   - one AI feedback with a real key.
+
+## What was changed
+Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`.
+
+### Bugs
+| # | The problem | What was changed | Where |
+|---|---|---|---|
+| 1 | **The Excel download failed (error 500)** if a lecture's title had one of `: ? * [ ] \`, e.g. "Lecture 2: UML". Excel does not allow them in a sheet's name. An invisible control character in a post would break it too | These characters become `-` in the sheet's name; the full title stays in the Overview. Control characters are removed | `app/export.py` |
+| 2 | **Setting Present / Late / Absent by hand:** the table was rebuilt every 2.5 s, which closed the menu while the lecturer was choosing | The table is rebuilt only when its data changed, and an open menu holds it still for up to 10 s. If saving fails, a message is shown. Polls, forum and materials are also redrawn only on change (`changed()`) | `lecturer.html`, `sound.js` |
+| 3 | **Open question in a poll:** every 3 s the text field lost its focus, so a phone's keyboard would close in the middle of an answer | The questions are not rebuilt while the student writes. If an answer was not accepted (e.g. the poll was closed), the student is told | `student.html` |
+| 4 | **AI feedback froze the whole site.** The free host answers one request at a time: in a simulation a check-in waited 7.5 s for an AI answer of 8 s. A sound code lives 20 s, so a longer answer would make students miss the check-in | On a host without threads (`BACKGROUND_JOBS=0`), AI waits while a check-in is running. Homework is saved at once, and the page asks for the feedback again every 15 s. Lecturer AI buttons answer "A check-in is running". A check-in that somebody forgot to end blocks nothing (D-40) | `Services.ai_must_wait`, `AttendanceService.is_live`, both route files, `student.html` |
+| 5 | **Times in the Excel file:** nothing set the time zone, so on a server that runs in UTC they would be 2–3 hours early. Found in the code, not seen on the live site | The setup script sets `Asia/Jerusalem` | `tools/setup_cloud.sh` |
+| 6 | **ID numbers could be guessed without a limit** by anyone with the class code (100 tries in a row passed) | After 40 wrong numbers in one class, a minute's wait. Correct numbers don't count, so a full hall can join at once. During that minute new students of the class wait too (D-41) | `app/login.py`, `app/routes_student.py` |
+
+### Improvements to existing features
+| # | The problem | What was changed | Where |
+|---|---|---|---|
+| 7 | During a sound check-in the projector showed only one small line of text | A big screen with a live counter and one clear instruction, for sound and QR. "Hide" or Esc closes it, and "Show on the big screen" brings it back. Before, a hidden QR came back by itself after 15 s | `lecturer.html`, `app.css` |
+| 8 | In a class of 100 it was hard to find who is missing | Buttons above the table: All / Present / Late / Absent, with numbers | `lecturer.html` |
+| 9 | Assignments did not show how many submitted, or who did not | "3 of 100 submitted", and a list of who has not submitted yet | `lecturer.html`, `app/routes_lecturer.py` (`missing`) |
+| 10 | Student page: "Not checked in" in a lecture that is already closed; the tabs broke into two lines; the title was "Class App"; if feedback was cut off there was no button to ask for it; a lost connection left the submit button disabled | "Absent" in closed lectures; tabs in one line; the product's name; a "Get feedback" button; the button is enabled again and a message is shown | `student.html`, `app.css` |
+| 11 | "Forgot your password? Ask whoever runs this server" sounded like a demo; `PROJECT.md` said the site is not deployed | New wording (there is still no self-service reset); documents updated | `lecturer.html`, `docs/` |
+| 12 | A student who pressed "Join another class" had **no way back**, and the next screen ("Who are you?") had the same problem | A "‹ Back" button on both: to my lectures, or to the home page if this phone is in no class yet | `student.html` |
+
+## How it was tested
+- All 180 automated tests pass; 12 are new, in `tests/test_reliability.py` (items 1, 4, 6 and 9). GitHub's tests passed for `8a954a6`.
+- A simulated class of 40 phones: all marked present, no failed requests.
+- In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12) has no automated tests.
+- **Not tested:** real phones, a real AI key, and the live site after signing in.
+
+## Known limits that stay
+- On the free host, an AI answer still holds up everyone when **no** check-in is running, and also when it started just before one. Don't ask for feedback right before a check-in.
+- Resetting a password is still done by whoever runs the server (`tools/reset_password.py`).
+
+## Notes for Claude
+- Most of the changes are in `app/templates/lecturer.html` and `app/templates/student.html`. If `main` changed there too, read items 2, 3 and 7 before resolving a conflict.
+- Both pages refresh every few seconds. A new list should start with `if (!changed(name, data)) return;`, so a refresh doesn't disturb whoever is using it.
+- The decisions are D-40 and D-41 in the [SRS](SRS.md).
