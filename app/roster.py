@@ -123,6 +123,11 @@ class CourseService:
         return self.db.execute("INSERT INTO courses(lecturer_id, name, join_code, created_at) VALUES (?, ?, ?, ?)",
                                (lecturer_id, name.strip(), new_join_code(), self.clock())).lastrowid
 
+    def rename(self, course_id: int, name: str) -> None:
+        if not name.strip():
+            raise ValueError("Course name is required")
+        self.db.execute("UPDATE courses SET name = ? WHERE id = ?", (name.strip(), course_id))
+
     def of_lecturer(self, lecturer_id: int) -> list[dict]:
         return [dict(r) for r in self.db.execute(
             "SELECT c.*, (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id) AS students "

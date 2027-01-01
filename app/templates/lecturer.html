@@ -65,6 +65,7 @@
   <div class="toolbar" style="margin-bottom:12px">
     <h1 style="margin:0 8px 0 0">🎓</h1>
     <select id="courseSel" style="width:auto;min-width:220px" aria-label="Course"></select>
+    <button class="small-btn" id="renameCourseBtn" title="Rename this course" aria-label="Rename this course">✎</button>
     <button class="small-btn" id="newCourseBtn">+ Course</button>
     <span class="grow" style="flex:1"></span>
     <button id="joinQrBtn">📱 Join QR</button>
@@ -180,7 +181,8 @@
           <div class="toolbar">
             <span class="state" id="lecState"></span>
             <b id="lecTitle" style="font-size:1.15rem"></b>
-            <button class="small-btn" id="renameBtn" title="Rename">✎</button>
+            <button class="small-btn" id="renameBtn" title="Rename" aria-label="Rename this lecture">✎</button>
+            <button class="small-btn" id="delLecBtn" title="Delete" aria-label="Delete this lecture">🗑</button>
             <span style="flex:1"></span>
             <button class="primary" id="openBtn">▶ Open lecture</button>
             <button id="closeBtn">■ Close lecture</button>
@@ -403,6 +405,15 @@ $("courseSel").onchange = async () => {
   await loadCourses(prefs.courseId);
   if (view !== "lec") showView(view);
 };
+const courseName = () => $("courseSel").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "");
+$("renameCourseBtn").onclick = async () => {
+  const name = await askText("Course name", { value: courseName() });
+  if (!name || name === courseName()) return;
+  let r;
+  try { r = await api(`/api/l/courses/${courseId}/rename`, { name }); } catch { r = {}; }
+  if (!r.ok) return toast("⚠ " + (r.error || "Not saved. Try again"));
+  $("courseSel").selectedOptions[0].textContent = `${name} (${courseSize})`;
+};
 // The first course and every later one use the same form.
 function showCourseForm(on, first) {
   $("courseForm").classList.toggle("hidden", !on);
@@ -410,7 +421,7 @@ function showCourseForm(on, first) {
   $("asView").classList.add("hidden"); $("matView").classList.add("hidden"); currentView = "lec";
   $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === "lec"));
   if (on) $("startCard").classList.add("hidden");
-  ["courseSel", "newCourseBtn", "joinQrBtn", "exportBtn", "views"].forEach(id => $(id).classList.toggle("hidden", on));
+  ["courseSel", "renameCourseBtn", "newCourseBtn", "joinQrBtn", "exportBtn", "views"].forEach(id => $(id).classList.toggle("hidden", on));
   $("courseFormTitle").textContent = first ? "Create your first course" : "New course";
   $("cCancel").classList.toggle("hidden", first);
 }
@@ -572,6 +583,21 @@ $("reopenBtn").onclick = () => transition("reopen");
 $("renameBtn").onclick = async () => {
   const t = await askText("Lecture title", { value: L.lecture.title });
   if (t) { await api(`/api/l/lectures/${lectureId}/rename`, { title: t }); refresh(); loadLectures(); }
+};
+// An empty lecture needs one click. One with data needs its name, because there is no way back.
+$("delLecBtn").onclick = async () => {
+  if (L?.lecture.id !== lectureId) return;  // still loading
+  const id = lectureId, title = L.lecture.title, marked = L.rows.filter(r => r.method).length;
+  if (marked || L.polls.length || L.forum.length || L.reports.length) {
+    const question = `This deletes the lecture with its attendance (${marked} marked), polls, forum and AI reports. Type its name to confirm: ${title}`;
+    if (await askText(question, { must: title, button: "Delete the lecture" }) === null) return;
+  } else if (!confirm(`Delete “${title}”? It is empty.`)) return;
+  let r;
+  try { r = await api(`/api/l/lectures/${id}/delete`, {}); } catch { r = {}; }
+  if (!r.ok) return toast("⚠ " + (r.error || "Not deleted. Try again"));
+  stopBroadcast(); toast("Lecture deleted");
+  if (lectureId === id) lectureId = null;
+  await loadLectures(); refresh();
 };
 
 // ---------- tabs ----------
@@ -1190,7 +1216,7 @@ $("passBtn").onclick = async () => {
 };
 $("delCourseBtn").onclick = async () => {
   if (!courseId) return;
-  const name = $("courseSel").selectedOptions[0].textContent.replace(/\s*\(\d+\)$/, "");
+  const name = courseName();
   if (await askText(`This deletes the course with its attendance, polls, forum, homework and materials. Type its name to confirm: ${name}`,
     { must: name, button: "Delete the course" }) === null) return;
   const r = await api(`/api/l/courses/${courseId}/delete`, {});

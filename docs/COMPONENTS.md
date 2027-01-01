@@ -34,7 +34,7 @@ flowchart TB
 **Why this shape:**
 - **HTTPS through a tunnel:** browsers only allow the microphone on HTTPS.
 - **Sound is decoded on the phone:** no audio ever leaves it (NFR-4).
-- **One laptop runs everything:** simple to demo (SRS §2.2). A cloud server is future work.
+- **One laptop runs everything:** simple to demo (SRS §2.2). The same code runs on a cloud host ([DEPLOY.md](DEPLOY.md)).
 
 ## 2. Components
 | # | Component | Files | Responsibility | Built or composed |
@@ -47,7 +47,7 @@ flowchart TB
 | C6 | **Course & roster** | `roster.py` | Courses, students, enrollments; import from CSV or xlsx (names and ID numbers) | Ours (+ openpyxl) |
 | C6b | **Name finder** | `name_finder.py` | Finds the names in any Excel or CSV list: titles anywhere, no titles, several sheets, repeated rows | Ours (+ openpyxl) |
 | C7 | **Identity** | `identity.py` | One name ↔ one phone per lecturer; claim, release and reset | Ours |
-| C8 | **Lecture lifecycle** | `lectures.py` | Draft → Open → Closed → Reopen, as a state machine; the materials of a course | Ours |
+| C8 | **Lecture lifecycle** | `lectures.py` | Draft → Open → Closed → Reopen, as a state machine; rename and delete; the materials of a course | Ours |
 | C9 | **Attendance** | `attendance.py` | Check-in windows, one-time short-lived tokens, Present / Late / Absent | Ours |
 | C10 | **Polls** | `polls.py` | Multi-question polls (quiz, choice, text), launch and close, answers, results, file import and template | Ours |
 | C11 | **Forum** | `forum.py` | Posts (named, fully anonymous, or by the lecturer), replies, 👍, delete | Ours |

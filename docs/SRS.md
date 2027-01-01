@@ -110,7 +110,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-1.1 | A lecturer signs up and signs in with an email and a password (until the project: one shared PIN) | Must | ✅ |
 | FR-1.2 | Several lecturers use one server; none can see or change another's courses, students, AI key or phone address | Must (was Won't) | ✅ |
 | FR-1.3 | Students join with a class code, inside the Join QR. Names are shown only to someone who has the code | Must | ✅ |
-| FR-1.4 | A lecturer can change the password, and delete a course or the whole account with its data | Should | ✅ |
+| FR-1.4 | A lecturer can change the password, rename a course, and delete a course or the whole account with its data | Should | ✅ |
 | FR-1.5 | A new lecturer gets from the home page to a first check-in without instructions: upload a list, then four guided steps | Should | ✅ |
 
 ### 4.2 Courses and roster
@@ -128,7 +128,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | FR-3.1 | The lecturer creates a lecture in **Draft**. Only the lecturer sees drafts | Must | ✅ |
 | FR-3.2 | The lecturer **opens** a lecture; students now see it | Must | ✅ |
 | FR-3.3 | The lecturer **closes** a lecture and can **reopen** it, for example after closing by mistake | Must | ✅ |
-| FR-3.4 | A lecture list per course: open any past lecture and view or edit its attendance, polls and forum | Must | ✅ |
+| FR-3.4 | A lecture list per course: open any past lecture and view or edit its attendance, polls and forum, rename it or delete it (D-43) | Must | ✅ |
 | FR-3.5 | Share files (PDF, PowerPoint, Word, Excel, pictures, text, code; up to 20 MB each, several at once) and notes, **in one list for the whole course**, sorted by name ("Lecture 9" before "Lecture 10"). The lecturer can rename, hide or delete each one. Students open or download **the file exactly as it was uploaded** (D-42) | Should | ✅ |
 
 ### 4.4 Attendance (main feature)
@@ -311,6 +311,7 @@ Format: **ID · requirement · priority**. Status in the current demo: ✅ exist
 | D-40 | 2026-12-31 | **On a host that answers one request at a time, AI feedback waits while a check-in is running.** The work is saved at once, and the page asks for the feedback again by itself. A check-in counts as running only while the laptop sends codes, so a forgotten one blocks nothing | In a simulation, a check-in waited 7.5 s for an AI answer of 8 s. A sound code lives 20 s, so a longer answer would make students miss the check-in. An AI answer that started *before* the check-in still holds it up |
 | D-41 | 2026-12-31 | **Guessing ID numbers is limited:** 40 wrong numbers in one class, then a minute's wait. Correct numbers don't count | On a public address anyone who has the class code could try numbers without end. Counting only mistakes lets a full hall join at the same moment |
 | D-42 | 2026-12-31 | **Materials belong to the course and not to a lecture.** AI reports stay with their lecture. In the upgrade (version 9), files move to the course of their lecture, and files of a draft lecture stay hidden | A student who studies for an exam looks for "Lecture 12" and does not remember in which lecture it was uploaded. A syllabus belongs to no lecture. Moodle, which students already know, works this way |
+| D-43 | 2027-01-01 | **A lecture can be deleted** with its attendance, polls, forum and AI reports. If it holds anything, the lecturer types its name first. A summary for students stays in the course materials | A lecture made by mistake stayed in the list and in the Excel file forever. Deleting attendance can't be undone, so one click is not enough |
 | D-24 | 2026-11-23 | The lecturer's batch review tool (upload all files at once, similarity table) was **removed** | The assignments flow (§4.7.4) covers feature 5 for both students and lecturers: every submission and its review is kept, and the lecturer sees them all. Two tools for the same job confused users. A numeric similarity table was not wanted (D-22) |
 | D-16 | 2026-11-17 | Students can **get ready before** the lecturer starts the sound (FR-4.4a), with a 2-minute limit | Real-phone test: the *Check in* button appeared only after the sound had started, so the first broadcast was missed and the flow felt clumsy. Listening early fixes this, and the time limit keeps the privacy promise (NFR-4) |
 

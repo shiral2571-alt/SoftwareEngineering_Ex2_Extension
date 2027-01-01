@@ -110,6 +110,7 @@ classDiagram
         +open(lecture_id)
         +close(lecture_id)
         +reopen(lecture_id)
+        +delete(lecture_id)
         -_move(lecture_id, new_state)
     }
     class MaterialService {

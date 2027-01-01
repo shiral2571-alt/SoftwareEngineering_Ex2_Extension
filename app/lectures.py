@@ -17,6 +17,16 @@ class LectureStateError(ValueError):
     pass
 
 
+def delete_lecture(db: sqlite3.Connection, lecture_id: int) -> None:
+    """One lecture and what belongs only to it. Call it inside a transaction."""
+    db.execute("DELETE FROM tokens WHERE window_id IN (SELECT id FROM checkin_windows WHERE lecture_id = ?)", (lecture_id,))
+    for table in ("checkin_windows", "attendance", "polls", "posts"):  # answers, replies... cascade
+        db.execute(f"DELETE FROM {table} WHERE lecture_id = ?", (lecture_id,))
+    db.execute("DELETE FROM materials WHERE lecture_id = ? AND kind IN ('report', 'transcript')", (lecture_id,))
+    db.execute("UPDATE materials SET lecture_id = NULL WHERE lecture_id = ?", (lecture_id,))
+    db.execute("DELETE FROM lectures WHERE id = ?", (lecture_id,))
+
+
 class LectureService:
     def __init__(self, db: sqlite3.Connection, clock=time.time):
         self.db, self.clock = db, clock
@@ -31,6 +41,11 @@ class LectureService:
     def rename(self, lecture_id: int, title: str) -> None:
         if title.strip():
             self.db.execute("UPDATE lectures SET title = ? WHERE id = ?", (title.strip(), lecture_id))
+
+    def delete(self, lecture_id: int) -> None:
+        """With its attendance, polls, forum and AI reports. A summary stays in the course's materials (D-43)."""
+        with self.db.transaction():
+            delete_lecture(self.db, lecture_id)
 
     def _move(self, lecture_id: int, new_state: str) -> None:
         lec = self.get(lecture_id)
