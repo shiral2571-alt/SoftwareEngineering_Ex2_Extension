@@ -7,7 +7,9 @@ A cloud host gives the tool one fixed `https://` address: no tunnel, and the lec
 - The page opens in about 0.5 s; 40 page loads at once all succeeded, the slowest in 1.4 s.
 - `http://` addresses are sent to `https://`.
 
-**Not checked yet:** a whole class checking in on the cloud version, and AI feedback there.
+**Checked on 2026-12-31 and 2027-01-01:** check-in by sound and by QR with real devices, two of them together; the times in the Excel file.
+
+**Not checked yet:** a whole class of real phones on the cloud version.
 
 ## Settings (environment variables)
 | Name | Meaning |

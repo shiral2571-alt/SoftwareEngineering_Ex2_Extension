@@ -120,6 +120,15 @@ def register(app, svc):
             abort(400, str(e))
         return jsonify(ok=True)
 
+    @app.post("/api/l/courses/<int:course_id>/rename")
+    @lecturer_only
+    def course_rename(course_id):
+        try:
+            svc.courses.rename(course_id, str(body().get("name") or ""))
+        except ValueError as e:
+            abort(400, str(e))
+        return jsonify(ok=True)
+
     @app.post("/api/l/courses/<int:course_id>/delete")
     @lecturer_only
     def course_delete(course_id):
@@ -179,6 +188,12 @@ def register(app, svc):
     @lecturer_only
     def lecture_rename(lecture_id):
         svc.lectures.rename(lecture_id, body().get("title", ""))
+        return jsonify(ok=True)
+
+    @app.post("/api/l/lectures/<int:lecture_id>/delete")
+    @lecturer_only
+    def lecture_delete(lecture_id):
+        svc.lectures.delete(lecture_id)
         return jsonify(ok=True)
 
     # ------------------------------------------------------------------ attendance

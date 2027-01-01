@@ -213,6 +213,41 @@ def test_a_mistake_in_the_names_creates_nothing(app):
 
 
 # ------------------------------------------------------------------ deleting
+def test_deleting_a_lecture_removes_only_what_belongs_to_it(app):
+    lecturer = sign_up(app)
+    ids, noa = fill(app, lecturer)
+    course, lid = ids["course_id"], ids["lecture_id"]
+    other = lecturer.post(f"/api/l/courses/{course}/lectures", json={"title": "Other"}).json["id"]
+    lecturer.post(f"/api/l/lectures/{other}/polls", json={"title": "Stays", "questions": [
+        {"text": "?", "kind": "choice", "options": ["a", "b"]}]})
+    for lecture in (lid, other):
+        lecturer.post(f"/api/l/lectures/{lecture}/feedback", data={"text": "Today we learn about classes. " * 10})
+    lecturer.post(f"/api/l/lectures/{lid}/summary", data={"text": "Today we learn about classes. " * 10, "visible": "true"})
+    assert lecturer.post(f"/api/l/lectures/{lid}/delete").json["ok"]
+    assert lecturer.get(f"/api/l/lectures/{lid}").status_code == 404 and noa.get(f"/api/lecture/{lid}").status_code == 404
+    left = dump(app)
+    for table in ("attendance", "checkin_windows", "tokens", "posts", "replies", "upvotes", "answers"):
+        assert left[table] == [], table
+    assert [lec["title"] for lec in lecturer.get(f"/api/l/courses/{course}/lectures").json] == ["Other"]
+    state = lecturer.get(f"/api/l/lectures/{other}").json
+    assert [p["title"] for p in state["polls"]] == ["Stays"] and len(state["reports"]) == 1
+    # the files, the shared summary, the homework and the phone stay
+    assert {m["title"] for m in noa.get("/api/my/materials").json} == {"M", "Summary: L"}
+    assert noa.get("/api/my/assignments").json[0]["submission"]
+    assert app.extensions["services"].db.execute("PRAGMA foreign_key_check").fetchall() == []
+    lecturer.post(f"/api/l/courses/{course}/delete")  # also when a summary has no lecture any more
+    assert dump(app)["materials"] == []
+
+
+def test_a_course_can_be_renamed(app):
+    lecturer = sign_up(app)
+    course = course_of(lecturer)
+    assert lecturer.post(f"/api/l/courses/{course['id']}/rename", json={"name": "  "}).status_code == 400
+    assert lecturer.post(f"/api/l/courses/{course['id']}/rename", json={"name": " OOP 2027 "}).json["ok"]
+    after = course_of(lecturer)
+    assert after["name"] == "OOP 2027" and after["join_code"] == course["join_code"]  # the printed QR still works
+
+
 def test_deleting_a_course_and_an_account_leaves_nothing_behind(app):
     other = sign_up(app, "other@test.example")
     fill(app, other)

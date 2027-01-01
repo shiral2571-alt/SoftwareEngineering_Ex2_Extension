@@ -20,11 +20,11 @@ In Ex2 the tool worked in a demo with a few phones. The project makes it somethi
 | P-10 | The laptop start script never uses an address that is known to be offline | Run once with a real tunnel: the address answered. Replacing a dead address was not triggered in the test | ✅ |
 | P-11 | Several lecturers share one server, and none can reach another's data | `tests/test_accounts.py`: every lecturer address is tried by another lecturer | ✅ |
 | P-12 | A new lecturer gets from the home page to a first check-in without help | Walked through in a browser by us. **Not tried yet by a lecturer who doesn't know the tool** | 🔧 |
-| P-13 | A lecturer can delete a course, or the account, with all its data | `tests/test_accounts.py` | ✅ |
+| P-13 | A lecturer can delete a lecture, a course, or the account, with all its data | `tests/test_accounts.py` | ✅ |
 | P-14 | The Excel file downloads whatever a lecture is called | `tests/test_reliability.py` | ✅ |
 | P-15 | On the free cloud host, asking for AI feedback during a check-in does not hold up the class | `tests/test_reliability.py`, with a fake AI. Not tried on the live site | 🔧 |
 
-The decisions and their reasons are D-25 to D-42 in the [SRS](SRS.md).
+The decisions and their reasons are D-25 to D-43 in the [SRS](SRS.md).
 
 ## Milestones
 | # | Milestone | Result | Status |

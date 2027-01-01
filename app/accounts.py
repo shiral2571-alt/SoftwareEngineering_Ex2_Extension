@@ -10,6 +10,8 @@ import time
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .lectures import delete_lecture
+
 MIN_PASSWORD, MAX_FIELD = 8, 200
 _DUMMY_HASH = generate_password_hash("nobody has this password")
 
@@ -105,12 +107,9 @@ class AccountService:
 
     def _delete_course(self, course_id: int) -> None:
         owner = self.owner_of("course_id", course_id)
-        lectures = "(SELECT id FROM lectures WHERE course_id = ?)"
-        self.db.execute("DELETE FROM tokens WHERE window_id IN "
-                        f"(SELECT id FROM checkin_windows WHERE lecture_id IN {lectures})", (course_id,))
-        for table in ("checkin_windows", "attendance", "polls", "posts"):  # answers, replies... cascade
-            self.db.execute(f"DELETE FROM {table} WHERE lecture_id IN {lectures}", (course_id,))
-        for table in ("materials", "lectures", "assignments", "enrollments"):
+        for r in self.db.execute("SELECT id FROM lectures WHERE course_id = ?", (course_id,)).fetchall():
+            delete_lecture(self.db, r["id"])
+        for table in ("materials", "assignments", "enrollments"):
             self.db.execute(f"DELETE FROM {table} WHERE course_id = ?", (course_id,))
         self.db.execute("DELETE FROM courses WHERE id = ?", (course_id,))
         gone = ("(SELECT student_id FROM students WHERE lecturer_id = ? "
