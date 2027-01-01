@@ -74,7 +74,8 @@ Items 1–11 are in commit `8a954a6`, item 12 in `72c385f`, item 13 in `d2d66cc`
 - A simulated class of 40 phones: all marked present, no failed requests.
 - In a browser, on a local copy with 100 made-up students, as a lecturer and as a student. The page behaviour (items 2, 3, 7, 8, 10, 12, 14, and the screens of 13) has no automated tests.
 - On the live site, still on the `main` version, Raz checked in with one real phone, once by sound and once by QR: both worked, and the time on the page was right (2026-12-31). The page shows times by the clock of whoever looks at it, so it does not show the problem in the Excel file (item 5). The time zone setting was tested on Linux with a UTC clock: right in winter and in summer.
-- **Not tested:** several real phones together, a real AI key, and this branch on the live site.
+- **After the update (2027-01-01), on the live site, by Raz:** the times in the Excel file are right; the files of the lectures are in the course's Materials; a phone and an iPad checked in together (2 of 100 marked). Before the update, on 2026-12-30, homework feedback with a real AI key worked with GitHub links; items 4 and 10 changed that flow since, so it is worth one more try.
+- **Not tested:** more than two real devices together, homework feedback on the new version with a real AI key, and transcribing a recording with a real provider.
 
 ## Known limits that stay
 - On the free host, an AI answer still holds up everyone when **no** check-in is running, and also when it started just before one. Don't ask for feedback right before a check-in.
